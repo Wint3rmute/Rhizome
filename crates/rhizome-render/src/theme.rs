@@ -1,11 +1,5 @@
 //! The colours of the web app's themes.
 
-use rhizome_core::model::MODEL_COLORS;
-
-/// One line for each colour: its name in `design/tokens.json`, then its value
-/// in every theme. Written by `just assets`.
-const COLORS: &str = include_str!("../assets/colors.txt");
-
 /// The colours of a picture.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum Theme {
@@ -18,31 +12,43 @@ pub enum Theme {
     Netrunner,
 }
 
-/// The values of a theme's colours, by what they are used for.
-#[derive(Clone, Copy, Debug)]
+/// The colours of a theme that pictures are drawn with, by their names in
+/// `design/tokens.json`.
+#[derive(Debug)]
 pub(crate) struct Palette {
-    theme: Theme,
     /// The canvas, and the inside of a box.
-    pub(crate) ground: &'static str,
-    pub(crate) grid: &'static str,
+    pub(crate) bg: &'static str,
+    /// Behind a name tag.
+    pub(crate) surface: &'static str,
+    /// Behind code in a note.
+    pub(crate) sunken: &'static str,
     /// Outlines and connections.
-    pub(crate) line: &'static str,
-    pub(crate) text: &'static str,
+    pub(crate) line_strong: &'static str,
+    pub(crate) grid_line: &'static str,
+    /// Text.
+    pub(crate) ink: &'static str,
     /// Text that says less.
     pub(crate) muted: &'static str,
     /// What the reader has picked.
     pub(crate) accent: &'static str,
-    pub(crate) warning: &'static str,
-    pub(crate) success: &'static str,
     /// Links in notes.
-    pub(crate) link: &'static str,
-    /// Behind a name tag.
-    pub(crate) tag: &'static str,
+    pub(crate) accent_fill: &'static str,
+    pub(crate) warning: &'static str,
     /// Behind the name of what others wait for.
-    pub(crate) blocker: &'static str,
-    /// Behind code in a note.
-    pub(crate) code: &'static str,
+    pub(crate) warning_tint: &'static str,
+    pub(crate) success: &'static str,
+    // The colours that components can have.
+    blue: &'static str,
+    teal: &'static str,
+    green: &'static str,
+    amber: &'static str,
+    red: &'static str,
+    violet: &'static str,
+    magenta: &'static str,
 }
+
+// `LIGHT`, `DARK` and `NETRUNNER`. Written by `build.rs`.
+include!(concat!(env!("OUT_DIR"), "/palettes.rs"));
 
 impl Theme {
     pub(crate) const fn name(self) -> &'static str {
@@ -52,67 +58,55 @@ impl Theme {
             Self::Netrunner => "netrunner",
         }
     }
-
-    fn color(self, name: &str) -> Option<&'static str> {
-        // The first line names the themes.
-        let mut lines = COLORS.lines().map(|line| line.split(' '));
-        let column = lines.next()?.position(|theme| theme == self.name())?;
-        lines
-            .find(|cells| cells.clone().next() == Some(name))?
-            .nth(column)
-    }
 }
 
 impl Palette {
-    pub(crate) fn of(theme: Theme) -> Self {
-        let color = |name| theme.color(name).unwrap_or_default();
-        Self {
-            theme,
-            ground: color("bg"),
-            grid: color("grid-line"),
-            line: color("line-strong"),
-            text: color("ink"),
-            muted: color("muted"),
-            accent: color("accent"),
-            warning: color("warning"),
-            success: color("success"),
-            link: color("accent-fill"),
-            tag: color("surface"),
-            blocker: color("warning-tint"),
-            code: color("sunken"),
+    pub(crate) const fn of(theme: Theme) -> &'static Self {
+        match theme {
+            Theme::Light => &LIGHT,
+            Theme::Dark => &DARK,
+            Theme::Netrunner => &NETRUNNER,
         }
     }
 
     /// The colour that a component has in the model, if it is one of the model
     /// colours.
     pub(crate) fn model(&self, color: Option<&str>) -> Option<&'static str> {
-        color
-            .filter(|color| MODEL_COLORS.contains(color))
-            .and_then(|color| self.theme.color(color))
+        match color? {
+            "blue" => Some(self.blue),
+            "teal" => Some(self.teal),
+            "green" => Some(self.green),
+            "amber" => Some(self.amber),
+            "red" => Some(self.red),
+            "violet" => Some(self.violet),
+            "magenta" => Some(self.magenta),
+            _ => None,
+        }
     }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use rhizome_core::model::MODEL_COLORS;
 
     #[test]
     fn every_theme_has_every_colour() {
         for theme in [Theme::Light, Theme::Dark, Theme::Netrunner] {
             let palette = Palette::of(theme);
             let used = [
-                palette.ground,
-                palette.grid,
-                palette.line,
-                palette.text,
+                palette.bg,
+                palette.surface,
+                palette.sunken,
+                palette.line_strong,
+                palette.grid_line,
+                palette.ink,
                 palette.muted,
                 palette.accent,
+                palette.accent_fill,
                 palette.warning,
+                palette.warning_tint,
                 palette.success,
-                palette.link,
-                palette.tag,
-                palette.blocker,
-                palette.code,
             ];
             let model = MODEL_COLORS.map(|name| palette.model(Some(name)).unwrap());
             for color in used.iter().chain(&model) {
@@ -123,10 +117,10 @@ mod tests {
 
     #[test]
     fn a_theme_has_its_own_values() {
-        let ground = |theme| Palette::of(theme).ground;
+        let ground = |theme| Palette::of(theme).bg;
         assert_eq!(ground(Theme::Light), "#f7f7f7");
         assert_eq!(ground(Theme::Dark), "#0a0a0a");
-        let text = |theme| Palette::of(theme).text;
+        let text = |theme| Palette::of(theme).ink;
         assert_ne!(text(Theme::Dark), text(Theme::Netrunner));
     }
 

@@ -95,7 +95,8 @@ The web app uses the same crate through `rhizome-wasm`: `view_scene` and
 while someone drags a box or a diagram animates. Its canvas paints that, as
 `Picture` does for a file. Both draw with the same icons and with the theme
 colours of `design/tokens.json`: `just assets` writes them to the crate's
-[`assets/`](../crates/rhizome-render/assets/README.md).
+[`assets/`](../crates/rhizome-render/assets/README.md), and its `build.rs` turns
+them into Rust.
 
 ---
 

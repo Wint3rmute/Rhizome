@@ -77,7 +77,7 @@ impl Style<'_> {
 /// A picture in the making.
 struct Canvas {
     fonts: Fonts,
-    colors: Palette,
+    colors: &'static Palette,
     /// The elements in the order they are painted.
     body: Vec<String>,
     /// The letters in the texts.
@@ -143,7 +143,7 @@ impl Canvas {
     /// The colour of a box's outline and of its name tags.
     fn outline(&self, drawn: &DrawnNode<'_>) -> &'static str {
         let color = drawn.node.color.as_deref();
-        self.colors.model(color).unwrap_or(self.colors.line)
+        self.colors.model(color).unwrap_or(self.colors.line_strong)
     }
 
     fn node(&mut self, drawn: &DrawnNode<'_>) -> Result<(), PictureError> {
@@ -155,7 +155,7 @@ impl Canvas {
             Some(BorderStyle::Solid) | None => "",
         };
         let outline = format!(r#" stroke="{}"{dashes}"#, self.outline(drawn));
-        self.rect(frame, self.colors.ground, &outline);
+        self.rect(frame, self.colors.bg, &outline);
         if let (Some(spot), Some(icon)) = (label.icon, &node.icon) {
             let color = self.colors.model(node.color.as_deref());
             let spot = IconSpot {
@@ -163,7 +163,7 @@ impl Canvas {
                 y: frame.y + spot.y,
                 ..spot
             };
-            let color = color.unwrap_or(self.colors.text);
+            let color = color.unwrap_or(self.colors.ink);
             self.icon(icon, spot, color, ICON_LINE);
         }
 
@@ -173,7 +173,7 @@ impl Canvas {
         let line = self.fonts.set(&name, face)?;
         let style = Style {
             size: label.text.font,
-            color: self.colors.text,
+            color: self.colors.ink,
             italic: font == Some("italic"),
             stroke: (font == Some("underline")).then(|| self.fonts.underline(face)),
             href: None,
@@ -206,7 +206,7 @@ impl Canvas {
         } else {
             edge.tone
         };
-        tone.map_or(self.colors.line, |tone| self.tone(tone))
+        tone.map_or(self.colors.line_strong, |tone| self.tone(tone))
     }
 
     fn line(&mut self, drawn: &DrawnLine<'_>) {
@@ -216,7 +216,9 @@ impl Canvas {
         if line.points.iter().all(|point| Some(point) == start) {
             return;
         }
-        let color = line.tone.map_or(self.colors.line, |tone| self.tone(tone));
+        let color = line
+            .tone
+            .map_or(self.colors.line_strong, |tone| self.tone(tone));
         let guide = line.kind == LineKind::Guide;
         let dashes = if guide { "2 4" } else { "4 4" };
         let width = emphasis(guide || line.tone == Some(Tone::Accent));
@@ -266,7 +268,7 @@ impl Canvas {
                 emphasis(edge.selected)
             );
             for pin in pins {
-                self.rect(pin, self.colors.ground, &outline);
+                self.rect(pin, self.colors.bg, &outline);
             }
         }
     }
@@ -274,7 +276,7 @@ impl Canvas {
     /// Icons and words, on a strip that covers the grid.
     fn caption(&mut self, caption: &Caption, drawn: &DrawnCaption) -> Result<(), PictureError> {
         let DrawnCaption { strip, parts, font } = drawn;
-        self.rect(*strip, self.colors.ground, "");
+        self.rect(*strip, self.colors.bg, "");
         for (part, drawn) in caption.parts.iter().zip(parts) {
             let color = part.tone.map_or(self.colors.muted, |tone| self.tone(tone));
             if let (Some(icon), Some(spot)) = (&part.icon, drawn.icon) {
@@ -297,8 +299,8 @@ impl Canvas {
         outline: &str,
     ) -> Result<(), PictureError> {
         let (fill, icon) = match status {
-            Some(Status::Blocker) => (self.colors.blocker, "triangle-exclamation-point"),
-            Some(Status::Incomplete) | None => (self.colors.tag, "circle-dashed"),
+            Some(Status::Blocker) => (self.colors.warning_tint, "triangle-exclamation-point"),
+            Some(Status::Incomplete) | None => (self.colors.surface, "circle-dashed"),
         };
         self.rect(drawn.rect, fill, &format!(r#" stroke="{outline}""#));
         if let Some(spot) = drawn.icon {
@@ -311,7 +313,7 @@ impl Canvas {
             x: drawn.text.x - half,
             y: drawn.text.y,
         };
-        let style = Style::plain(drawn.font, self.colors.text);
+        let style = Style::plain(drawn.font, self.colors.ink);
         self.text(&name, &line, at, style);
         Ok(())
     }
@@ -364,9 +366,9 @@ impl Canvas {
         Style {
             size,
             color: if link {
-                self.colors.link
+                self.colors.accent_fill
             } else {
-                self.colors.text
+                self.colors.ink
             },
             italic: run.has(Mark::Italic),
             stroke: if run.has(Mark::Strike) {
@@ -389,7 +391,7 @@ impl Canvas {
             width: beside + width + beside,
             height: above + height + above,
         };
-        self.rect(rect, self.colors.code, &format!(r#" rx="{radius}""#));
+        self.rect(rect, self.colors.sunken, &format!(r#" rx="{radius}""#));
         self.cover(rect);
     }
 
@@ -503,10 +505,10 @@ impl Canvas {
             let (name, id) = (face.name(), id.to_u32());
             document.push(format!(r#"<path id="{name}-{id}" d="{shape}"/>"#));
         }
-        let ground = rect_element(area, self.colors.ground, "");
+        let ground = rect_element(area, self.colors.bg, "");
         if look.grid {
             let id = format!("grid-{}", look.theme.name());
-            document.push(grid_pattern(&id, &self.colors));
+            document.push(grid_pattern(&id, self.colors));
             document.push("</defs>".to_owned());
             document.extend(ground);
             document.extend(rect_element(area, &format!("url(#{id})"), ""));
@@ -549,7 +551,7 @@ fn picture_area(content: Option<Rect>) -> Rect {
 fn grid_pattern(id: &str, colors: &Palette) -> String {
     let fine: Vec<String> = (0..10).map(|i| format!("M{i}5 0V100M0 {i}5H100")).collect();
     let fine = fine.concat();
-    let Palette { grid, line, .. } = colors;
+    let (grid, line) = (colors.grid_line, colors.line_strong);
     format!(
         r#"<pattern id="{id}" x="-45" y="-45" width="100" height="100" patternUnits="userSpaceOnUse"><path d="{fine}" stroke="{grid}" stroke-opacity="0.45"/><path d="M45 0V100M0 45H100" stroke="{grid}"/><path d="M45 39V51M39 45H51" stroke="{line}"/></pattern>"#
     )
@@ -743,7 +745,7 @@ mod tests {
         // The ground, then the outlines: of boxes, of the connection's name and
         // of the ports, which have the colour of their box.
         let colors = Palette::of(Theme::Light);
-        let (line, blue) = (Some(colors.line), colors.model(Some("blue")));
+        let (line, blue) = (Some(colors.line_strong), colors.model(Some("blue")));
         let outlines = [None, blue, line, line, blue, line];
         let rects: Vec<_> = all(&document, "rect")
             .map(|r| r.attribute("stroke"))
@@ -805,8 +807,11 @@ mod tests {
         let icon = look(|node| node.icon = Some("minus".to_owned()));
         assert!(icon.contains(r#"<path d="M5 12h14"/></g>"#));
         // The box has the colour of lines, and its icon that of texts.
-        let Palette { line, text, .. } = Palette::of(Theme::Light);
-        let strokes = |svg: &str| [line, text].map(|c| svg.contains(&format!(r#"stroke="{c}""#)));
+        let colors = Palette::of(Theme::Light);
+        let strokes = |svg: &str| {
+            let colors = [colors.line_strong, colors.ink];
+            colors.map(|color| svg.contains(&format!(r#"stroke="{color}""#)))
+        };
         assert_eq!(strokes(&icon), [true, true]);
         let red = look(|node| {
             node.icon = Some("minus".to_owned());
@@ -858,9 +863,9 @@ mod tests {
                 .collect::<Vec<_>>()
         };
         let plain = look(|_| {});
-        assert_eq!(strokes(&plain), [colors.line; 4]);
-        let Palette { ground, tag, .. } = colors;
-        assert_eq!(fills(&plain), [ground, tag, ground, ground]);
+        assert_eq!(strokes(&plain), [colors.line_strong; 4]);
+        let Palette { bg, surface, .. } = *colors;
+        assert_eq!(fills(&plain), [bg, surface, bg, bg]);
         assert!(!plain.contains("stroke-width"));
 
         let selected = look(|edge| {
@@ -880,10 +885,10 @@ mod tests {
         });
         assert_eq!(strokes(&incomplete), [colors.warning; 5]);
         assert!(incomplete.contains(icons::elements("circle-dashed")));
-        assert_eq!(fills(&incomplete), [ground, tag, ground, ground]);
+        assert_eq!(fills(&incomplete), [bg, surface, bg, bg]);
         let blocker = look(|edge| edge.status = Some(Status::Blocker));
         assert!(blocker.contains(icons::elements("triangle-exclamation-point")));
-        assert_eq!(fills(&blocker), [ground, colors.blocker, ground, ground]);
+        assert_eq!(fills(&blocker), [bg, colors.warning_tint, bg, bg]);
     }
 
     #[test]
@@ -923,7 +928,7 @@ mod tests {
             .descendants()
             .filter(|e| e.has_attribute("aria-label"));
         let texts: Vec<_> = texts.map(|text| text.attribute("fill").unwrap()).collect();
-        assert_eq!(texts, [colors.muted, colors.warning, colors.text]);
+        assert_eq!(texts, [colors.muted, colors.warning, colors.ink]);
         assert!(svg.contains(r#"id="sans-"#) && svg.contains(r#"id="mono-"#));
         for (icon, color) in [("leaf", colors.success), ("link-2", colors.warning)] {
             let shape = icons::elements(icon);
@@ -952,7 +957,12 @@ mod tests {
         let document = Document::parse(&svg).unwrap();
         let pins = all(&document, "rect").filter(|rect| rect.attribute("width") == Some("7"));
         let colors = Palette::of(Theme::Light);
-        let order = [colors.line, colors.warning, colors.accent, colors.accent];
+        let order = [
+            colors.line_strong,
+            colors.warning,
+            colors.accent,
+            colors.accent,
+        ];
         let order: Vec<_> = order.iter().flat_map(|color| [Some(*color); 2]).collect();
         assert_eq!(
             pins.map(|pin| pin.attribute("stroke")).collect::<Vec<_>>(),
