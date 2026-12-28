@@ -106,10 +106,12 @@ This project is:
 
 ..please select an option which better resonates with your stance on AI.
 
-Seriously though, Rhizome is written almost entirely by various coding
-agents. However, to respect it's users - documentation, errors, user interface, **everything the user sees will
-be human-written by the 1.0 release**. Right now, it's mostly human-written with
-some AI placeholders here and there, YMMV.
+Seriously though, Rhizome is written almost entirely by various coding agents.
+It's a personal project, using coding agents was a goal from the start. In fact,
+I believe that a project of this scope wouldn't be possible to build by a single
+person. However, I respect my users - documentation, errors, user interface,
+**everything the user sees will be human-written by the 1.0 release**. Right
+now, it's mostly human-written with some AI placeholders here and there, YMMV.
 
 
 ## Development commands
