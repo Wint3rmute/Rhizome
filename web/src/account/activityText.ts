@@ -5,7 +5,6 @@ import type { AuditEvent, EditSession, EventActor, Via } from "./activity";
 import {
   changeCount,
   describeChange,
-  describeCounts,
   totalChanges,
   type ChangeCounts,
 } from "../history/modelDiff";
@@ -159,12 +158,6 @@ export function describeEvent(event: AuditEvent): string {
   }
 }
 
-/** The whole sentence for an event: who, and what they did. */
-export function eventSentence(event: AuditEvent): string {
-  const client = event.agent ? event.client : null;
-  return `${actorName(event.actor, event.via, client)} ${describeEvent(event)}`;
-}
-
 /**
  * The Markdown a comment event quotes, or "": shown under its sentence,
  * rendered (see `renderExcerpt`).
@@ -264,11 +257,6 @@ export function describeSession(
   const what = session.created ? "created the project" : "edited the project";
   const changes = totalChanges(session.changes);
   return `${what}: ${changes > 0 ? changeCount(changes) : saves(session.saves)}`;
-}
-
-/** The session's changes by kind ("9 added, 1 renamed"); "" for none. */
-export function sessionChangeCounts(session: EditSession): string {
-  return describeCounts(session.changes);
 }
 
 /**

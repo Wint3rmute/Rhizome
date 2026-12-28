@@ -4,9 +4,7 @@ import {
   actorName,
   describeEvent,
   describeSession,
-  sessionChangeCounts,
   sessionHighlights,
-  eventSentence,
   eventExcerpt,
   eventIcon,
   groupLines,
@@ -172,29 +170,12 @@ describe("activity in words", () => {
   });
 
   it("describes sign-ins, tokens and accounts", () => {
-    expect(eventSentence(event("auth.login", { method: "sign-in-link" }))).toBe(
-      "Ada signed in with a sign-in link",
-    );
-    expect(
-      eventSentence({
-        ...event("auth.login_failed", { method: "token" }),
-        actor: null,
-        via: "mcp",
-      }),
-    ).toBe("Someone failed to sign in with an access token");
     expect(
       describeEvent(event("token.created", { name: "laptop", scope: "write" })),
     ).toBe('created the access token "laptop" (write)');
     expect(describeEvent(event("user.created", { guest: true }))).toBe(
       "joined as a guest",
     );
-    expect(
-      eventSentence({
-        ...event("user.deactivated", { user: "grace" }),
-        actor: null,
-        via: "cli",
-      }),
-    ).toBe("Command line deactivated @grace");
     expect(describeEvent(event("something.new"))).toBe("something.new");
     expect(
       describeEvent(event("baseline.created", { name: "PDR", revision: 12 })),
@@ -239,12 +220,10 @@ describe("activity in words", () => {
     expect(
       describeSession(session({ created: true, changes, highlights })),
     ).toBe("created the project: 12 changes");
-    expect(sessionChangeCounts(busy)).toBe("9 added, 2 changed, 1 renamed");
     expect(sessionHighlights(busy)).toEqual({
       lines: ["renamed system drone to quad", "added component esc"],
       more: 10,
     });
-    expect(sessionChangeCounts(session())).toBe("");
     expect(sessionHighlights(session())).toEqual({ lines: [], more: 0 });
   });
 

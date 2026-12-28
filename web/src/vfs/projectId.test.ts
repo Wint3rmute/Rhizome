@@ -1,6 +1,5 @@
 import { describe, expect, it } from "vitest";
 import {
-  isProjectId,
   movedPath,
   localProjectId,
   projectIdFromParams,
@@ -34,14 +33,6 @@ describe("project ids", () => {
 
   it("names the slug of a namespaced id", () => {
     expect(projectSlugOf("local/drone-system")).toBe("drone-system");
-  });
-
-  it("accepts only two non-empty parts as an id", () => {
-    expect(isProjectId("local/drone")).toBe(true);
-    expect(isProjectId("drone")).toBe(false);
-    expect(isProjectId("local/")).toBe(false);
-    expect(isProjectId("/drone")).toBe(false);
-    expect(isProjectId("a/b/c")).toBe(false);
   });
 
   it("finds the page segment of a project URL", () => {

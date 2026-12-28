@@ -35,29 +35,9 @@ export interface Box {
   height: number;
 }
 
-/**
- * The rect an outline runs along when it frames `box` at `offset` world
- * units outside the box's edges (negative: inside). Offset 0 is the box's own
- * outline. Its stroke is centred on this rect, so a frame at offset `d`
- * keeps a constant distance `d` between its centre line and the box's.
- */
-export function outlineRect(box: Box, offset = 0): Box {
-  return {
-    x: box.x - offset,
-    y: box.y - offset,
-    width: box.width + 2 * offset,
-    height: box.height + 2 * offset,
-  };
-}
-
 /** Side of a pin: a port on a component's outline, or the end of a
  * connection in open space. */
 export const PIN_SIZE = 7;
-
-/** A `size`-wide square centred on (`cx`, `cy`). */
-export function pinRect(cx: number, cy: number, size: number): Box {
-  return { x: cx - size / 2, y: cy - size / 2, width: size, height: size };
-}
 
 /**
  * SVG path of a crosshair centred on (`cx`, `cy`) with four arms of `arm`

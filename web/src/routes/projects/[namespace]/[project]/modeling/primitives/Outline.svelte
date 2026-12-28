@@ -14,7 +14,6 @@
     offset?: number;
     stroke?: string | undefined;
     strokeWidth?: number;
-    strokeOpacity?: number | undefined;
     dasharray?: string | undefined;
     fill?: string;
     fillOpacity?: number | string | undefined;
@@ -29,7 +28,6 @@
     offset = 0,
     stroke,
     strokeWidth = HAIRLINE,
-    strokeOpacity,
     dasharray,
     fill = "none",
     fillOpacity,
@@ -40,7 +38,6 @@
   }: Props = $props();
 </script>
 
-<!-- outlineRect(box, offset), inlined: this runs for every node every frame. -->
 <rect
   data-testid={testid}
   class={className}
@@ -53,7 +50,6 @@
   fill-opacity={fillOpacity}
   {stroke}
   stroke-width={strokeWidth}
-  stroke-opacity={strokeOpacity}
   stroke-dasharray={dasharray}
   {style}
 />

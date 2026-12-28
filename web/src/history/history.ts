@@ -117,11 +117,6 @@ export function pinSearch(pin: Pin | null): string {
   return query === "" ? "" : `?${query}`;
 }
 
-/** Whether two pins name the same state. */
-export function samePin(a: Pin | null, b: Pin | null): boolean {
-  return pinQuery(a) === pinQuery(b);
-}
-
 /** A string field of a revision's details, or "". */
 function detail(revision: Revision, key: string): string {
   const value = revision.details[key];

@@ -10,7 +10,6 @@ import {
   pinSearch,
   revisionFiles,
   revisionLabel,
-  samePin,
 } from "./history";
 import {
   fakeBaseline,
@@ -37,13 +36,6 @@ describe("pins", () => {
     expect(pinSearch({ kind: "revision", revision: 3 })).toBe("?revision=3");
     expect(pinQuery({ kind: "baseline", slug: "a b" })).toBe("baseline=a%20b");
     expect(pinSearch(null)).toBe("");
-    expect(
-      samePin(
-        { kind: "revision", revision: 3 },
-        { kind: "revision", revision: 3 },
-      ),
-    ).toBe(true);
-    expect(samePin({ kind: "revision", revision: 3 }, null)).toBe(false);
   });
 });
 

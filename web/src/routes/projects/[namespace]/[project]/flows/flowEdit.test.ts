@@ -12,7 +12,6 @@ import {
   moveStep,
   newFlowLabel,
   newStepLabel,
-  removeHighlight,
   renameFlow,
   slugify,
   toggleHighlight,
@@ -190,11 +189,7 @@ describe("highlights", () => {
     ]);
   });
 
-  it("removes a broken reference and clears everything", () => {
-    expect(
-      removeHighlight(flow(), 1, "connection", "mission/drone-control")
-        .steps[1],
-    ).not.toHaveProperty("highlight");
+  it("clears everything", () => {
     expect(clearHighlights(flow(), 1).steps[1]).not.toHaveProperty("highlight");
   });
 });

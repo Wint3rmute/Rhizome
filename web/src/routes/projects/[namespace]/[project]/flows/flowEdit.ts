@@ -253,21 +253,6 @@ export function toggleHighlight(
   });
 }
 
-/** Removes `ref` from the step's highlights (a broken reference). */
-export function removeHighlight(
-  flow: FlowDefinition,
-  index: number,
-  kind: HighlightKind,
-  ref: string,
-): FlowDefinition {
-  return withHighlight(flow, index, (highlight) => ({
-    ...highlight,
-    [HIGHLIGHT_LIST[kind]]: highlight[HIGHLIGHT_LIST[kind]].filter(
-      (entry) => entry !== ref,
-    ),
-  }));
-}
-
 /** Drops every highlight of the step, so it shows the whole view. */
 export function clearHighlights(
   flow: FlowDefinition,

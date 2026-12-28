@@ -11,7 +11,6 @@ import {
   get_example_projects,
   parse_flow,
   parse_views,
-  serialize_model,
   serialize_views,
   WARNING_LEVELS,
   type WarningLevel,
@@ -58,47 +57,6 @@ describe("rhizome_wasm_wrapper", () => {
     read(file);
     expect(used).toContain("Scene");
     expect([...used].filter((name) => !known.has(name))).toEqual([]);
-  });
-
-  it("compiles and serializes model via WASM", () => {
-    const sources = [
-      {
-        filename: "main.hcl",
-        content: `project {
-  name    = "test-proj"
-  version = "1.0.0"
-}
-
-component "fc" {
-  full_name = "Flight controller"
-  leaf        = true
-}
-
-system "quad" {
-  full_name = "Quadcopter"
-
-  instance "fc" {
-    source = "fc"
-  }
-}
-`,
-      },
-    ];
-
-    const result = compile_system(sources);
-    expect(result.error_count()).toBe(0);
-    const model = result.model();
-    expect(model).toBeDefined();
-
-    if (model) {
-      const hcl = serialize_model(model);
-      expect(hcl).toContain(
-        'project {\n  name    = "test-proj"\n  version = "1.0.0"\n}',
-      );
-      expect(hcl).toContain('system "quad"');
-      expect(hcl).toContain('component "fc"');
-      expect(hcl).toContain('instance "fc" { source = "fc" }');
-    }
   });
 
   it("parses and serializes views with node layout", () => {

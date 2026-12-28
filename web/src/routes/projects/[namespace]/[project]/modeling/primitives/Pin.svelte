@@ -9,7 +9,6 @@
     /** The point the pin marks; defaults to the parent's origin. */
     cx?: number;
     cy?: number;
-    size?: number;
     stroke?: string | undefined;
     strokeWidth?: number;
     fill?: string | undefined;
@@ -20,7 +19,6 @@
   let {
     cx = 0,
     cy = 0,
-    size = PIN_SIZE,
     stroke,
     strokeWidth = HAIRLINE,
     fill,
@@ -29,13 +27,12 @@
   }: Props = $props();
 </script>
 
-<!-- pinRect(cx, cy, size), inlined: ports render every frame. -->
 <rect
   data-testid={testid}
-  x={cx - size / 2}
-  y={cy - size / 2}
-  width={size}
-  height={size}
+  x={cx - PIN_SIZE / 2}
+  y={cy - PIN_SIZE / 2}
+  width={PIN_SIZE}
+  height={PIN_SIZE}
   {fill}
   {stroke}
   stroke-width={strokeWidth}
