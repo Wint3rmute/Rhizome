@@ -1,7 +1,7 @@
 //! What a diagram shows: boxes with their ports, the connections between them
 //! and the notes.
 
-use crate::geometry::{Point, Rect, TextAlign};
+use crate::geometry::{LabelLayout, Point, Rect, TextAlign};
 use rhizome_core::model::BorderStyle;
 use rhizome_core::{
     Component, ComponentId, ConnectionSide, FontSize, Model, NodeLayout, Port as ModelPort,
@@ -72,8 +72,8 @@ pub struct Node {
     /// How the label is set: `bold`, `italic` or `underline`.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub font: Option<String>,
-    /// Only while one diagram turns into another: the label is on its way to
-    /// where `frame` puts it.
+    /// Only while one diagram turns into another: the label is on its way, and
+    /// not yet where `frame` puts it.
     #[serde(skip_serializing_if = "Option::is_none")]
     #[cfg_attr(feature = "typescript", tsify(optional, type = "SceneLabelTween"))]
     pub label_tween: Option<LabelTween>,
@@ -105,20 +105,18 @@ pub struct Frame {
     pub font_size: Option<FontSize>,
 }
 
-/// How far a label has moved that changes its place or its size.
+/// A label on its way to another place in its box or another size.
 #[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
 #[cfg_attr(feature = "typescript", derive(tsify::Tsify))]
 #[cfg_attr(feature = "typescript", tsify(type_prefix = "Scene"))]
-#[serde(rename_all = "camelCase")]
 pub struct LabelTween {
-    /// Where it was.
-    #[cfg_attr(feature = "typescript", tsify(type = "TextAlign"))]
-    pub from: TextAlign,
-    /// Its size there.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    #[cfg_attr(feature = "typescript", tsify(optional, type = "FontSize"))]
-    pub from_font_size: Option<FontSize>,
-    /// 0 where it was, 1 where it is going.
+    /// Where it was drawn.
+    #[cfg_attr(feature = "typescript", tsify(type = "LabelLayout"))]
+    pub from: LabelLayout,
+    /// Where it will be.
+    #[cfg_attr(feature = "typescript", tsify(type = "LabelLayout"))]
+    pub to: LabelLayout,
+    /// 0 at `from`, 1 at `to`.
     pub t: f64,
 }
 

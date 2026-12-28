@@ -83,7 +83,7 @@ pub enum TextAlign {
 }
 
 /// Where an icon goes, and how wide and high it is.
-#[derive(Clone, Copy, Debug, PartialEq, Serialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
 #[cfg_attr(feature = "typescript", derive(tsify::Tsify))]
 pub struct IconSpot {
     /// Left edge.
@@ -95,7 +95,7 @@ pub struct IconSpot {
 }
 
 /// The part of a text that sits on its [`TextSpot`].
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "typescript", derive(tsify::Tsify))]
 #[serde(rename_all = "lowercase")]
 pub enum TextAnchor {
@@ -106,7 +106,7 @@ pub enum TextAnchor {
 }
 
 /// Where a line of text goes.
-#[derive(Clone, Copy, Debug, PartialEq, Serialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
 #[cfg_attr(feature = "typescript", derive(tsify::Tsify))]
 pub struct TextSpot {
     /// Where the `anchor` of the text is.
@@ -120,7 +120,7 @@ pub struct TextSpot {
 }
 
 /// Where a component's icon and label go, from the top left of its box.
-#[derive(Clone, Copy, Debug, PartialEq, Serialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
 #[cfg_attr(feature = "typescript", derive(tsify::Tsify))]
 pub struct LabelLayout {
     /// `None` for a component without an icon.
@@ -459,10 +459,12 @@ impl LabelLayout {
             (a, b) = (a.at_start_of(label), b.at_start_of(label));
         }
         Self {
-            icon: self.icon.zip(to.icon).map(|(from, to)| IconSpot {
-                x: between(from.x, to.x),
-                y: between(from.y, to.y),
-                size: between(from.size, to.size),
+            icon: to.icon.map(|to| {
+                self.icon.map_or(to, |from| IconSpot {
+                    x: between(from.x, to.x),
+                    y: between(from.y, to.y),
+                    size: between(from.size, to.size),
+                })
             }),
             text: TextSpot {
                 x: between(a.x, b.x),
@@ -1229,6 +1231,11 @@ mod tests {
             [x, y, size].map(|n| Num(n).to_string()),
             ["49.5", "19", "16"]
         );
+
+        // An icon that is new does not come from anywhere.
+        let icon = medium(TextAlign::Center, true);
+        let arriving = medium(TextAlign::Center, false).toward(icon, "name", 0.5);
+        assert_eq!(arriving.icon, icon.icon);
 
         // It leaves from where it was drawn, and gets where it will be drawn.
         let ends = [

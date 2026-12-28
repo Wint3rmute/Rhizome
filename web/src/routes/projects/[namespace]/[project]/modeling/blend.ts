@@ -323,8 +323,8 @@ type NodePlan =
       to: DiagramNode;
       fromOpacity: number;
       ports: PortPlan[];
-      /** Where the label comes from, if it goes somewhere else. */
-      labelFrom: Omit<SceneLabelTween, "t"> | undefined;
+      /** Set if the label goes somewhere else in its box. */
+      labelMove: Omit<SceneLabelTween, "t"> | undefined;
     }
   | { kind: "leave"; base: DiagramNode; fromOpacity: number }
   | { kind: "arrive"; base: DiagramNode };
@@ -557,16 +557,20 @@ function planLines(
   ];
 }
 
-/** Where a label comes from, when `to` has it in another place or size. */
-function labelFrom(
-  from: DiagramNode["box"],
-  to: DiagramNode["box"],
+/**
+ * The way of a label that changes its place in the box or its size. One that an
+ * interrupted transition left on its way goes on from where it was drawn.
+ */
+function labelMove(
+  before: DrawnNode,
+  after: DrawnNode,
 ): Omit<SceneLabelTween, "t"> | undefined {
-  const { textAlign, fontSize = DEFAULT_FONT_SIZE } = from;
-  return textAlign === to.textAlign &&
-    fontSize === (to.fontSize ?? DEFAULT_FONT_SIZE)
-    ? undefined
-    : { from: textAlign, fromFontSize: fontSize };
+  const [from, to] = [before.node.box, after.node.box];
+  const rests =
+    !before.node.labelTween &&
+    from.textAlign === to.textAlign &&
+    (from.fontSize ?? DEFAULT_FONT_SIZE) === (to.fontSize ?? DEFAULT_FONT_SIZE);
+  return rests ? undefined : { from: before.label, to: after.label };
 }
 
 function buildPlan(
@@ -592,7 +596,7 @@ function buildPlan(
           to: after.node,
           fromOpacity: node.opacity ?? 1,
           ports: planPorts(before, after),
-          labelFrom: labelFrom(node.box, after.node.box),
+          labelMove: labelMove(before, after),
         },
       });
     } else {
@@ -704,7 +708,7 @@ export function blendScenes(
           lerp(entry.fromOpacity, 1, t),
           blendPorts(entry.ports, box, t, raw),
         );
-        if (entry.labelFrom) blended.labelTween = { ...entry.labelFrom, t };
+        if (entry.labelMove) blended.labelTween = { ...entry.labelMove, t };
         return blended;
       }
       case "leave":
