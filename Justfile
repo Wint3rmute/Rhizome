@@ -70,7 +70,6 @@ install-web:
 
 test: wasm
     nix run .#test-rust
-    just test-wasm
     nix run .#test-web
     nix run .#test-e2e
 
@@ -79,10 +78,6 @@ test: wasm
 # `just test-web --project unit_tests src/vfs`, `just test-e2e live-sync`.
 test-rust *args:
     nix run .#test-rust -- {{args}}
-
-# rhizome-wasm's tests, compiled to wasm and run in Node, as CI runs them.
-test-wasm:
-    nix build -L --no-link .#rhizome-wasm.tests.node
 
 test-web *args: wasm
     nix run .#test-web -- {{args}}

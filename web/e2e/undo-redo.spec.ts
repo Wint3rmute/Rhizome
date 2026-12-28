@@ -3,7 +3,7 @@ import { expect, test } from "./fixtures";
 
 // Undo/redo e2e surface: unified model+layout history is stable and
 // user-visible, so it earns browser coverage. Unit tests already prove HCL
-// parity (TransactionManager + WorkspaceHarness); these specs prove the
+// parity (TransactionManager); these specs prove the
 // page wiring — modal/drag/inspector through the manager via Ctrl+Z/Y.
 
 async function openDiagram(page, name = "E2E undo") {
