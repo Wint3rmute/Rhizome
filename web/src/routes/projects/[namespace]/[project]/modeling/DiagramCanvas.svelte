@@ -3,15 +3,21 @@
 <script lang="ts">
   // The one SVG fragment every Rhizome diagram is drawn with. It is not an
   // <svg>: the host owns the camera (viewBox, pan, zoom) and the pointer
-  // handlers on that element. This component turns a scene into nodes, edges,
-  // notes, and overlays, and reports which thing was hit. Paths are recomputed
-  // from boxes on every render so a later tween can move boxes without morphing
-  // path strings.
-  import type { SceneTone } from "rhizome";
+  // handlers on that element. This component paints the nodes, edges, notes
+  // and overlays of a scene where its drawing puts them, and reports which
+  // thing was hit.
+  import { draft_path, type SceneTone } from "rhizome";
   import AnnotationText from "./AnnotationText.svelte";
   import DiagramConnectionBody from "./DiagramConnectionBody.svelte";
   import DiagramNodeBody from "./DiagramNodeBody.svelte";
   import DiagramTag from "./DiagramTag.svelte";
+  import {
+    type DrawnEdge,
+    type DrawnNode,
+    drawingOf,
+    noteBounds,
+    portOpacity,
+  } from "./drawing";
   import { selectionMark } from "./selectionTransition";
   import Outline from "./primitives/Outline.svelte";
   import Pin from "./primitives/Pin.svelte";
@@ -24,25 +30,12 @@
     SPOTLIGHT,
   } from "./primitives/stroke";
   import {
-    annotationBounds,
     computeDirectionalHandles,
     computeResizeHandles,
-    elbowPath,
     type ResizeHandle,
   } from "./geometry";
   import { resolveModelIcon } from "../../../../../iconHelper";
-  import type {
-    DiagramEdge,
-    DiagramNode,
-    DiagramScene,
-    DrawnEdge,
-  } from "./scene";
-  import {
-    boxesByIndex,
-    layoutSceneEdges,
-    layoutScenePorts,
-    portEdgeSummary,
-  } from "./scene";
+  import type { DiagramEdge, DiagramNode, DiagramScene } from "./scene";
   import { colorToSvgStroke, TONE_COLORS } from "./visuals";
 
   // Same hit-area sizes the modeling page used before this canvas existed.
@@ -71,7 +64,6 @@
     onNoteContextMenu,
     onNoteResizePointerDown,
     frozen = false,
-    revealAllPorts = false,
     /** Indexes of nodes a move/resize gesture is transforming: their bodies
      * render half-transparent (200ms fade both ways). Read-only hosts leave
      * it empty. */
@@ -81,7 +73,7 @@
     extrusionSpinDeg = 0,
   }: {
     scene: DiagramScene;
-    /** Prefix for the arrow markers, so two canvases on one page do not share an id. */
+    /** Id of the arrow marker, so two canvases on one page do not share it. */
     markerId?: string | undefined;
     /** Wrap each node in `<a>`, preserving the read-only DOM contract (`a > g > g`). */
     linkNodes?: boolean | undefined;
@@ -143,10 +135,6 @@
     frozen?: boolean | undefined;
     /** Indexes of nodes a move/resize gesture is transforming (half-transparent bodies). */
     translucentNodeIds?: ReadonlySet<number> | undefined;
-    /** Show every port regardless of connections — set while a connection drag
-     * is in progress so drop targets stay visible. Resting state shows only
-     * ports a drawn edge names. */
-    revealAllPorts?: boolean | undefined;
     /** Solid slab behind every node body (fake extrusion, see
      * DiagramNodeBody). 0 disables it. */
     extrusionDepth?: number | undefined;
@@ -170,7 +158,6 @@
     }
   }
 
-  let selectedMarkerId = $derived(`${markerId}-selected`);
   // Dots are an editing affordance: they render only where a gesture can
   // start one (the modeling page passes handlers; read-only scenes pass
   // neither and get labels only). Labels always render.
@@ -191,32 +178,9 @@
       onNoteResizePointerDown !== undefined,
   );
 
-  // Everything below is derived once per scene, and a transition hands over
-  // a new scene every frame: keep each piece computed once per render and
-  // shared, never recomputed per node or per edge. Plain maps, not
-  // SvelteMaps: each derived replaces its map wholesale and nobody mutates
-  // one, so per-entry signals would be pure overhead.
-  let boxes = $derived(boxesByIndex(scene.nodes));
-
-  // Ports placed once per node: the node-local spots the port layer draws
-  // and the world-space anchors edges follow (node index → port label →
-  // { x, y, side }).
-  let portLayout = $derived(layoutScenePorts(scene.nodes));
-
-  let drawnEdges = $derived(
-    layoutSceneEdges(scene.edges, boxes, portLayout.anchors),
-  );
-
-  // Which ports drawn edges name, how faded, and which selected edges name,
-  // for every node in one pass over the edges.
-  let portEdges = $derived(
-    portEdgeSummary(drawnEdges.map((drawn) => drawn.conn)),
-  );
-  const NO_PORT_EDGES = {
-    used: new Set<string>(),
-    fades: new Map<string, number>(),
-    selected: new Set<string>(),
-  };
+  // Where everything goes. A transition hands over a new scene every frame, so
+  // this is worked out once per scene, never per node or per edge.
+  let drawing = $derived(drawingOf(scene));
 
   function toneColor(tone: SceneTone | undefined): string {
     return tone ? TONE_COLORS[tone] : "var(--line-strong)";
@@ -255,6 +219,10 @@
     return { x: node.box.x + local.x, y: node.box.y + local.y };
   }
 
+  function showsConnectHandles({ handles }: DiagramNode): boolean {
+    return handles === "connect" || handles === "both";
+  }
+
   function detailLabel(node: DiagramNode): string {
     return `${node.label}${
       node.dimmed ? ", no detailed view" : ", open detailed view"
@@ -273,22 +241,9 @@
   >
     <polygon points="0 0, 8 3, 0 6" fill="var(--line-strong)" />
   </marker>
-  <marker
-    id={selectedMarkerId}
-    markerWidth="8"
-    markerHeight="6"
-    refX="8"
-    refY="3"
-    orient="auto"
-  >
-    <polygon points="0 0, 8 3, 0 6" fill="var(--accent)" />
-  </marker>
 </defs>
 
-{#snippet nodeGraphic(node: DiagramNode)}
-  {const showConnect = $derived(
-    node.handles === "connect" || node.handles === "both",
-  )}
+{#snippet nodeGraphic({ node, label }: DrawnNode)}
   {const showResize = $derived(
     node.handles === "resize" || node.handles === "both",
   )}
@@ -332,14 +287,12 @@
     {#if node.title}<title>{node.title}</title>{/if}
     <DiagramNodeBody
       label={node.label}
+      layout={label}
       width={node.box.width}
       height={node.box.height}
       slabDepth={extrusionDepth}
       slabOpacity={extrusionOpacity}
       slabSpinDeg={extrusionSpinDeg}
-      textAlign={node.box.textAlign}
-      fontSize={node.box.fontSize}
-      labelTween={node.labelTween}
       icon={resolveModelIcon(node.icon)?.icon ?? null}
       color={node.color}
       border={node.border}
@@ -395,7 +348,7 @@
         />
       {/each}
     {/if}
-    {#if showConnect}
+    {#if showsConnectHandles(node)}
       <!-- The handles scale and fade with the selection frames. One group
            inside the {#if}, so the local transition plays when the
            selection toggles (it would not on the {#each} items). -->
@@ -438,7 +391,8 @@
   </g>
 {/snippet}
 
-{#each scene.nodes as node (node.id)}
+{#each drawing.nodes as drawn (drawn.node.id)}
+  {const { node } = $derived(drawn)}
   {#if linkNodes}
     <!--
       The <g> is what makes the <a> an SVG anchor. Without an SVG ancestor
@@ -470,20 +424,20 @@
           ? (event) => onNodeHover?.(null, event)
           : undefined}
       >
-        {@render nodeGraphic(node)}
+        {@render nodeGraphic(drawn)}
       </a>
     </g>
   {:else}
-    {@render nodeGraphic(node)}
+    {@render nodeGraphic(drawn)}
   {/if}
 {/each}
 
-{#each scene.lines ?? [] as line (line.id)}
+{#each drawing.lines as { line, path, tip } (line.id)}
   {const guide = $derived(line.kind === "guide")}
   <Route
     testid="diagram-{line.kind}"
-    points={line.points}
-    tip={!guide}
+    {path}
+    {tip}
     stroke={toneColor(line.tone)}
     strokeWidth={guide || line.tone === "accent" ? EMPHASIS : HAIRLINE}
     dasharray={guide ? "2 4" : "4 4"}
@@ -492,14 +446,10 @@
   />
 {/each}
 
-{#snippet edgeGraphic({ conn, path, heads, name }: DrawnEdge)}
+{#snippet edgeGraphic(drawn: DrawnEdge)}
   <DiagramConnectionBody
-    edge={conn}
-    {path}
-    {heads}
-    x={name.x}
-    y={name.y}
-    color={edgeColor(conn)}
+    {drawn}
+    color={edgeColor(drawn.edge)}
     interactive={edgeInteractive}
     focusFrame={edgeLabel !== undefined}
   />
@@ -510,42 +460,42 @@
   behind an opaque node fill. A route may still cross an unrelated node;
   dodging nodes is a separate routing change.
 -->
-{#each drawnEdges as edge (edge.conn.id)}
-  {const { conn } = $derived(edge)}
+{#each drawing.edges as drawn (drawn.edge.id)}
+  {const { edge } = $derived(drawn)}
   <!-- svelte-ignore a11y_click_events_have_key_events -->
   <!-- svelte-ignore a11y_no_static_element_interactions -->
   <g
     data-testid="diagram-edge"
-    opacity={fade(conn.opacity)}
-    stroke-width={conn.selected || conn.realizing ? EMPHASIS : HAIRLINE}
-    style:pointer-events={frozen || fade(conn.opacity) !== undefined
+    opacity={fade(edge.opacity)}
+    stroke-width={edge.selected || edge.realizing ? EMPHASIS : HAIRLINE}
+    style:pointer-events={frozen || fade(edge.opacity) !== undefined
       ? "none"
       : undefined}
     class={[
       edgeInteractive && "cursor-pointer",
-      conn.selected && "diagram-edge--highlighted",
-      conn.realizing && "diagram-edge--realizing",
+      edge.selected && "diagram-edge--highlighted",
+      edge.realizing && "diagram-edge--realizing",
     ]}
-    onclick={onEdgeClick ? (event) => onEdgeClick?.(event, conn) : undefined}
+    onclick={onEdgeClick ? (event) => onEdgeClick?.(event, edge) : undefined}
     oncontextmenu={onEdgeContextMenu
-      ? (event) => onEdgeContextMenu?.(event, conn.label)
+      ? (event) => onEdgeContextMenu?.(event, edge.label)
       : undefined}
-    {@attach conn.realizing && startPulses}
+    {@attach edge.realizing && startPulses}
   >
-    {#if conn.title}<title>{conn.title}</title>{/if}
+    {#if edge.title}<title>{edge.title}</title>{/if}
     {#if edgeLabel}
       <g
         class="diagram-edge-button"
         role="button"
         tabindex="0"
-        aria-label={edgeLabel(conn)}
-        aria-pressed={conn.selected}
+        aria-label={edgeLabel(edge)}
+        aria-pressed={edge.selected}
         onkeydown={pressEdge}
       >
-        {@render edgeGraphic(edge)}
+        {@render edgeGraphic(drawn)}
       </g>
     {:else}
-      {@render edgeGraphic(edge)}
+      {@render edgeGraphic(drawn)}
     {/if}
   </g>
 {/each}
@@ -568,110 +518,92 @@
   Ports above connections: edges are drawn after node bodies so crossing
   lines stay visible over unrelated fills — but a line ending at a port
   would then bury the dot (worse when selected: thicker + primary). This
-  layer re-draws ports on top of every edge.
+  layer draws ports on top of every edge.
 
-  Visibility: a label shows for every port a drawn edge names, every port
-  the view marks as shown (`port.visible`, e.g. a public-interface view),
-  and while a connection drag reveals all drop targets — other ports stay
-  hidden. The dot (hit area + dot) is an editing affordance and shows only
-  for those labelled ports when their component is selected, or when a
-  selected connection names that port, or while a drag reveals all drop
-  targets. Positions stay stable (computed from all ports)
-  so showing or hiding labels never reflows the outline.
+  The drawing has the ports that show: those that a drawn edge names and
+  those that the view marks as shown (`port.visible`). While someone draws a
+  connection, that is every port. The dot (hit area + dot) is an editing
+  affordance: it comes with the connect handles of its component, and when the
+  component or a connection that names the port is selected.
 
-  Fading: the port rides its naming edges' tween opacity (strongest wins),
-  multiplied by the node's own fade — so during view transitions added
-  ports fade in with their arriving edge and removed ones fade out with
-  their leaving edge, instead of blinking at a transition boundary. A shown
-  port stays regardless of its edges, so it rides the node's fade and its
-  own (a port shown in only one of the two views fades in or out).
+  Fading: a port that only its connections show fades in with the arriving one
+  and out with the leaving one, instead of blinking at a transition boundary
+  (see `portOpacity`).
 -->
-{#each portLayout.perNode as { node, ports: allPortPositions, shown: shownPortLabels, fades: shownPortFades } (node.id)}
-  {const edgeInfo = $derived(portEdges.get(node.index) ?? NO_PORT_EDGES)}
-  {const usedPortLabels = $derived(edgeInfo.used)}
-  {const portFades = $derived(edgeInfo.fades)}
-  {const selectedPortLabels = $derived(edgeInfo.selected)}
-  {#each allPortPositions as port (port.label)}
+{#each drawing.nodes as { node, ports } (node.id)}
+  {#each ports as drawn (drawn.port.label)}
+    {const { port, at, tag, edges } = $derived(drawn)}
     {const portKey = $derived(`${String(node.index)}:${port.label}`)}
     {const hovered = $derived(hoveredPortKey === portKey)}
-    {const world = $derived(worldPoint(node, port))}
-    {const shown = $derived(shownPortLabels.has(port.label))}
-    {const labelled = $derived(shown || usedPortLabels.has(port.label))}
-    {const labelVisible = $derived(revealAllPorts || labelled)}
     {const dotVisible = $derived(
       portsInteractive &&
-        (revealAllPorts ||
-          (labelled && (node.selected || selectedPortLabels.has(port.label)))),
+        (node.selected ||
+          showsConnectHandles(node) ||
+          edges.some((edge) => edge.selected)),
     )}
-    {const portOpacity = $derived(
-      (node.opacity ?? 1) *
-        (shown
-          ? (shownPortFades.get(port.label) ?? 1)
-          : (portFades.get(port.label) ?? 1)),
-    )}
-    {#if labelVisible || dotVisible}
-      <!-- svelte-ignore a11y_no_static_element_interactions -->
-      <g
-        data-testid="diagram-port"
-        data-node-id={node.id}
-        transform="translate({world.x}, {world.y})"
-        opacity={fade(portOpacity)}
-        style:pointer-events={frozen || fade(portOpacity) !== undefined
-          ? "none"
-          : undefined}
-      >
-        {#if labelVisible}
-          <!-- Outlined like the component it belongs to. -->
-          <DiagramTag
-            label={port.label}
-            side={port.side}
-            stroke={colorToSvgStroke(node.color) ?? "var(--line-strong)"}
-          />
-        {/if}
-        {#if dotVisible}
-          <!-- svelte-ignore a11y_no_static_element_interactions -->
-          <circle
-            r="8"
-            fill="transparent"
-            class={onPortDragStart ? "cursor-move" : "cursor-crosshair"}
-            onmouseenter={() => (hoveredPortKey = portKey)}
-            onmouseleave={() => {
-              if (hoveredPortKey === portKey) hoveredPortKey = null;
-            }}
-            onpointerdown={(event) => {
-              // Plain left-drag moves the port along the outline;
-              // Alt/Shift+drag starts a connection from the existing port.
-              if (event.button !== 0) return;
-              if (event.altKey || event.shiftKey) {
-                onPortPointerDown?.(event, node.index, port.label, world);
-              } else if (onPortDragStart) {
-                onPortDragStart(event, node.index, port.label);
-              } else {
-                onPortPointerDown?.(event, node.index, port.label, world);
-              }
-            }}
-          >
-            <title>
-              {`${port.label} (${port.role}, ${port.protocol || "untyped"}) — drag to move${port.label.includes("/") ? "" : ", Alt+drag to connect"}`}
-            </title>
-          </circle>
-          <!-- CanvasNode: a 7px square pin on the outline, bg-filled with a
-               line-strong stroke; hover marks it in accent. The role is in
-               the tooltip, not a color. -->
-          <Pin
-            testid="diagram-port-pin"
-            fill={hovered ? "var(--accent)" : "var(--bg)"}
-            stroke={hovered ? "var(--accent)" : "var(--line-strong)"}
-            style="pointer-events: none; transition: fill 100ms ease-out, stroke 100ms ease-out"
-          />
-        {/if}
-      </g>
-    {/if}
+    {const opacity = $derived(fade(portOpacity(node, drawn)))}
+    <!-- svelte-ignore a11y_no_static_element_interactions -->
+    <g
+      data-testid="diagram-port"
+      data-node-id={node.id}
+      {opacity}
+      style:pointer-events={frozen || opacity !== undefined
+        ? "none"
+        : undefined}
+    >
+      <!-- Outlined like the component it belongs to. -->
+      <DiagramTag
+        label={port.label}
+        {tag}
+        stroke={colorToSvgStroke(node.color) ?? "var(--line-strong)"}
+      />
+      {#if dotVisible}
+        <!-- svelte-ignore a11y_no_static_element_interactions -->
+        <circle
+          cx={at.x}
+          cy={at.y}
+          r="8"
+          fill="transparent"
+          class={onPortDragStart ? "cursor-move" : "cursor-crosshair"}
+          onmouseenter={() => (hoveredPortKey = portKey)}
+          onmouseleave={() => {
+            if (hoveredPortKey === portKey) hoveredPortKey = null;
+          }}
+          onpointerdown={(event) => {
+            // Plain left-drag moves the port along the outline;
+            // Alt/Shift+drag starts a connection from the existing port.
+            if (event.button !== 0) return;
+            if (event.altKey || event.shiftKey) {
+              onPortPointerDown?.(event, node.index, port.label, at);
+            } else if (onPortDragStart) {
+              onPortDragStart(event, node.index, port.label);
+            } else {
+              onPortPointerDown?.(event, node.index, port.label, at);
+            }
+          }}
+        >
+          <title>
+            {`${port.label} (${port.role}, ${port.protocol || "untyped"}) — drag to move${port.label.includes("/") ? "" : ", Alt+drag to connect"}`}
+          </title>
+        </circle>
+        <!-- CanvasNode: a 7px square pin on the outline, bg-filled with a
+             line-strong stroke; hover marks it in accent. The role is in
+             the tooltip, not a color. -->
+        <Pin
+          testid="diagram-port-pin"
+          cx={at.x}
+          cy={at.y}
+          fill={hovered ? "var(--accent)" : "var(--bg)"}
+          stroke={hovered ? "var(--accent)" : "var(--line-strong)"}
+          style="pointer-events: none; transition: fill 100ms ease-out, stroke 100ms ease-out"
+        />
+      {/if}
+    </g>
   {/each}
 {/each}
 
 {#each scene.notes as note (note.id)}
-  {const hit = $derived(annotationBounds(note))}
+  {const hit = $derived(noteBounds(note))}
   <!-- svelte-ignore a11y_no_static_element_interactions -->
   <g
     opacity={fade(note.opacity)}
@@ -748,13 +680,7 @@
   {:else}
     <path
       data-testid="diagram-rubber-band"
-      d={elbowPath(
-        overlay.from.x,
-        overlay.from.y,
-        overlay.to.x,
-        overlay.to.y,
-        overlay.orientation,
-      )}
+      d={draft_path(overlay.from.x, overlay.from.y, overlay.to.x, overlay.to.y)}
       fill="none"
       stroke="var(--accent)"
       stroke-width={BOLD}

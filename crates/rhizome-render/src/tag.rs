@@ -2,8 +2,10 @@
 //! the caption under a connection's name. Their sizes are here, so that a
 //! layout can keep room for them.
 
-use crate::geometry::{Point, Rect, count, tag_rect};
+use crate::geometry::{IconSpot, Point, Rect, count, tag_rect};
 use crate::scene::{CaptionPart, Edge};
+use rhizome_core::ConnectionSide;
+use serde::Serialize;
 use std::iter;
 
 /// Size of the text in a name tag and in a caption.
@@ -12,17 +14,23 @@ pub(crate) const TAG_FONT: f64 = 9.0;
 pub(crate) const TAG_PADDING: f64 = 4.0;
 /// Height of a name tag.
 pub(crate) const TAG_HEIGHT: f64 = 13.0;
+/// From the top of a name tag down to the baseline of its text.
+const TAG_BASELINE: f64 = 10.0;
 /// Size of the icon in front of a name.
-pub(crate) const TAG_ICON: f64 = 9.0;
+const TAG_ICON: f64 = 9.0;
 /// Space between that icon and the name.
-pub(crate) const TAG_ICON_GAP: f64 = 3.0;
+const TAG_ICON_GAP: f64 = 3.0;
 
 /// From the middle of a name down to the caption.
 const CAPTION_TOP: f64 = 8.5;
 /// Height of a caption and of the icons in it.
-pub(crate) const CAPTION_HEIGHT: f64 = 10.0;
+const CAPTION_HEIGHT: f64 = 10.0;
+/// From the top of a caption down to the baseline of its text.
+const CAPTION_BASELINE: f64 = 8.0;
 /// Space between the icons and words of a caption.
-pub(crate) const CAPTION_GAP: f64 = 3.0;
+const CAPTION_GAP: f64 = 3.0;
+/// Ground on both sides of a caption.
+const CAPTION_PADDING: f64 = 2.0;
 /// From the middle of the name to a caption that is beside it.
 pub(crate) const CAPTION_ASIDE: f64 = 5.0;
 
@@ -40,10 +48,73 @@ pub(crate) enum Keep {
     End,
 }
 
-/// Length of `text` in letters. An emoji counts as two, which is about how
-/// wide it is.
+/// The name of a port or a connection, in a small box of its own.
+#[derive(Clone, Copy, Debug, PartialEq, Serialize)]
+#[cfg_attr(feature = "typescript", derive(tsify::Tsify))]
+pub struct DrawnTag {
+    /// The box.
+    #[cfg_attr(feature = "typescript", tsify(type = "SceneRect"))]
+    pub rect: Rect,
+    /// The mark in front of the name of a connection that lacks something.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "typescript", tsify(optional))]
+    pub icon: Option<IconSpot>,
+    /// The middle of the name, on its baseline.
+    #[cfg_attr(feature = "typescript", tsify(type = "ScenePoint"))]
+    pub text: Point,
+    /// Font size of the name.
+    pub font: f64,
+}
+
+/// Where the caption of a connection goes.
+#[derive(Clone, Debug, PartialEq, Serialize)]
+#[cfg_attr(feature = "typescript", derive(tsify::Tsify))]
+pub struct DrawnCaption {
+    /// The strip behind it, which covers the grid.
+    #[cfg_attr(feature = "typescript", tsify(type = "SceneRect"))]
+    pub strip: Rect,
+    /// As [`crate::scene::Caption::parts`].
+    pub parts: Vec<DrawnCaptionPart>,
+    /// Font size of the words.
+    pub font: f64,
+}
+
+/// Where a part of a caption goes.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Serialize)]
+#[cfg_attr(feature = "typescript", derive(tsify::Tsify))]
+pub struct DrawnCaptionPart {
+    /// The icon.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "typescript", tsify(optional))]
+    pub icon: Option<IconSpot>,
+    /// The start of the words, on their baseline.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "typescript", tsify(optional, type = "ScenePoint"))]
+    pub words: Option<Point>,
+}
+
+/// Width of `letter`, with most of them 1 wide. Chinese, Japanese and Korean
+/// ones and emoji are about twice as wide.
+const fn letter_width(letter: char) -> f64 {
+    let wide = matches!(
+        letter,
+        '\u{1100}'..='\u{115f}'
+            | '\u{2e80}'..='\u{a4cf}'
+            | '\u{ac00}'..='\u{d7a3}'
+            | '\u{f900}'..='\u{faff}'
+            | '\u{fe30}'..='\u{fe6f}'
+            | '\u{ff00}'..='\u{ff60}'
+            | '\u{10000}'..
+    );
+    if wide { 2.0 } else { 1.0 }
+}
+
+/// Length of `text` in letters, where a wide one counts as two.
 pub(crate) fn letters(text: &str) -> f64 {
-    count(text.encode_utf16().count())
+    if text.is_ascii() {
+        return count(text.len());
+    }
+    text.chars().map(letter_width).sum()
 }
 
 /// Width of `text` in the monospace font.
@@ -82,7 +153,12 @@ pub(crate) fn words_width(part: &CaptionPart) -> Option<f64> {
 pub(crate) fn caption_width(parts: &[CaptionPart]) -> f64 {
     parts
         .iter()
-        .flat_map(|part| [part.icon.map(|_| CAPTION_HEIGHT), words_width(part)])
+        .flat_map(|part| {
+            [
+                part.icon.as_ref().map(|_| CAPTION_HEIGHT),
+                words_width(part),
+            ]
+        })
         .flatten()
         .reduce(|width, piece| width + CAPTION_GAP + piece)
         .unwrap_or_default()
@@ -99,7 +175,7 @@ pub(crate) fn shorten(text: &str, room: f64, font: f64, keep: Keep) -> String {
     // The mark for what is missing takes the place of a letter.
     let mut length = 1.0;
     let next_fits = |letter: &char| {
-        length += count(letter.len_utf16());
+        length += letter_width(*letter);
         fits(length)
     };
     match keep {
@@ -114,10 +190,42 @@ pub(crate) fn shorten(text: &str, room: f64, font: f64, keep: Keep) -> String {
     }
 }
 
+impl DrawnTag {
+    /// The tag of a port called `label` that is at `at`. It hangs into the box
+    /// from the `side` that the port is on.
+    pub(crate) fn of_port(label: &str, at: Point, side: ConnectionSide) -> Self {
+        Self::new(tag_rect(at, Some(side), tag_width(label)), false)
+    }
+
+    fn new(rect: Rect, has_icon: bool) -> Self {
+        let icon = has_icon.then(|| IconSpot {
+            x: rect.x + TAG_PADDING,
+            y: rect.y + (TAG_HEIGHT - TAG_ICON) / 2.0,
+            size: TAG_ICON,
+        });
+        let before = if has_icon {
+            TAG_ICON + TAG_ICON_GAP
+        } else {
+            0.0
+        };
+        Self {
+            rect,
+            icon,
+            text: Point {
+                x: rect.center().x + before / 2.0,
+                y: rect.y + TAG_BASELINE,
+            },
+            font: TAG_FONT,
+        }
+    }
+}
+
 impl Edge {
-    /// The box of its name tag, with its middle at `name`.
-    pub(crate) fn tag_rect(&self, name: Point) -> Rect {
-        tag_rect(name, None, name_width(&self.label, self.status.is_some()))
+    /// Its name tag, with the middle at `name`.
+    pub(crate) fn tag(&self, name: Point) -> DrawnTag {
+        let has_icon = self.status.is_some();
+        let width = name_width(&self.label, has_icon);
+        DrawnTag::new(tag_rect(name, None, width), has_icon)
     }
 
     /// The area of its caption when the middle of its name is at `name`.
@@ -135,6 +243,38 @@ impl Edge {
             height: CAPTION_HEIGHT,
         })
     }
+
+    /// Where its caption goes when the middle of its name is at `name`.
+    pub(crate) fn drawn_caption(&self, name: Point) -> Option<DrawnCaption> {
+        let caption = self.caption.as_ref()?;
+        let rect = self.caption_rect(name)?;
+        let mut end = rect.x;
+        let mut place = |width: f64| {
+            let start = end;
+            end += width + CAPTION_GAP;
+            start
+        };
+        let parts = caption.parts.iter().map(|part| DrawnCaptionPart {
+            icon: part.icon.as_ref().map(|_| IconSpot {
+                x: place(CAPTION_HEIGHT),
+                y: rect.y,
+                size: CAPTION_HEIGHT,
+            }),
+            words: words_width(part).map(|width| Point {
+                x: place(width),
+                y: rect.y + CAPTION_BASELINE,
+            }),
+        });
+        Some(DrawnCaption {
+            parts: parts.collect(),
+            strip: Rect {
+                x: rect.x - CAPTION_PADDING,
+                width: CAPTION_PADDING + rect.width + CAPTION_PADDING,
+                ..rect
+            },
+            font: TAG_FONT,
+        })
+    }
 }
 
 #[cfg(test)]
@@ -147,9 +287,14 @@ mod tests {
     }
 
     #[test]
-    fn an_emoji_is_as_wide_as_two_letters() {
-        assert!(near(tag_width("ab"), tag_width("🚀")));
-        assert!(near(mono_width("ab", 13.0), mono_width("🚀", 13.0)));
+    fn a_wide_letter_counts_as_two() {
+        for wide in ["🚀", "電", "ン", "한", "ａ"] {
+            assert!(near(tag_width("ab"), tag_width(wide)), "{wide}");
+            assert!(near(mono_width("ab", 13.0), mono_width(wide, 13.0)));
+        }
+        for narrow in ["ł", "ß", "Ж", "Ω", "→", "…"] {
+            assert!(near(tag_width("a"), tag_width(narrow)), "{narrow}");
+        }
     }
 
     #[test]
@@ -161,7 +306,7 @@ mod tests {
     #[test]
     fn a_caption_has_gaps_between_its_icons_and_words() {
         let icon = CaptionPart {
-            icon: Some("leaf"),
+            icon: Some("leaf".to_owned()),
             ..CaptionPart::default()
         };
         let words = |mono| CaptionPart {
@@ -189,6 +334,7 @@ mod tests {
         // An emoji is not cut in half.
         assert_eq!(shorten("a🚀b🚀", five, 9.0, Keep::Start), "a🚀b…");
         assert_eq!(shorten("a🚀🚀b", five, 9.0, Keep::Start), "a🚀…");
+        assert_eq!(shorten("電源装置", five, 9.0, Keep::End), "…装置");
         // There is always something left.
         assert_eq!(short(0.0, Keep::Start), "…");
         assert_eq!(shorten("a", 0.0, 9.0, Keep::Start), "a");
@@ -200,7 +346,7 @@ mod tests {
         let caption = |beside| {
             let caption = Caption {
                 parts: vec![CaptionPart {
-                    icon: Some("leaf"),
+                    icon: Some("leaf".to_owned()),
                     ..CaptionPart::default()
                 }],
                 beside,
@@ -212,7 +358,7 @@ mod tests {
                 ..Edge::default()
             };
             let at = Point { x: 50.0, y: 20.0 };
-            (edge.tag_rect(at), edge.caption_rect(at).unwrap())
+            (edge.tag(at).rect, edge.caption_rect(at).unwrap())
         };
         let (name, below) = caption(false);
         assert!(near(name.center().x, 50.0) && near(name.center().y, 20.0));
@@ -221,5 +367,85 @@ mod tests {
         let (_, beside) = caption(true);
         assert!(near(beside.x, 55.0) && near(beside.y, below.y));
         assert_eq!(Edge::default().caption_rect(Point { x: 0.0, y: 0.0 }), None);
+    }
+    #[test]
+    fn a_name_is_in_the_middle_of_what_the_icon_leaves_of_its_tag() {
+        let at = Point { x: 50.0, y: 20.0 };
+        let tag = |status| {
+            let label = "wifi".to_owned();
+            let edge = Edge {
+                label,
+                status,
+                ..Edge::default()
+            };
+            edge.tag(at)
+        };
+        let plain = tag(None);
+        assert_eq!((plain.icon, plain.text), (None, Point { x: 50.0, y: 23.5 }));
+
+        let marked = tag(Some(Status::Incomplete));
+        let (rect, icon) = (marked.rect, marked.icon.unwrap());
+        assert!(near(icon.x - rect.x, 4.0) && near(icon.y - rect.y, 2.0));
+        assert!(near(icon.size, 9.0));
+        let start = marked.text.x - mono_width("wifi", 9.0) / 2.0;
+        assert!(near(start - (icon.x + icon.size), 3.0), "{marked:?}");
+
+        // The tag of a port hangs inwards from where the port is.
+        for (side, x, y) in [
+            (ConnectionSide::Left, 50.0, 13.5),
+            (ConnectionSide::Right, 20.4, 13.5),
+            (ConnectionSide::Top, 35.2, 20.0),
+            (ConnectionSide::Bottom, 35.2, 7.0),
+        ] {
+            let tag = DrawnTag::of_port("wifi", at, side);
+            let (rect, text) = (tag.rect, tag.text);
+            assert!(near(rect.x, x) && near(rect.y, y), "{side:?}: {rect:?}");
+            assert!(near(rect.width, 29.6) && near(rect.height, 13.0));
+            assert!(near(text.x, rect.center().x) && near(text.y, y + 10.0));
+            assert_eq!(tag.icon, None);
+        }
+    }
+
+    #[test]
+    fn the_parts_of_a_caption_follow_each_other() {
+        let part = |icon: Option<&str>, text: Option<&str>| CaptionPart {
+            icon: icon.map(str::to_owned),
+            text: text.map(str::to_owned),
+            mono: true,
+            ..CaptionPart::default()
+        };
+        let edge = Edge {
+            caption: Some(Caption {
+                parts: vec![
+                    part(Some("leaf"), None),
+                    part(None, Some("wire")),
+                    part(Some("link-2"), Some("off")),
+                ],
+                beside: true,
+            }),
+            ..Edge::default()
+        };
+        let caption = edge.drawn_caption(Point { x: 0.0, y: 0.0 }).unwrap();
+        let strip = caption.strip;
+        assert!(near(strip.x, 3.0) && near(strip.right(), 73.8), "{strip:?}");
+        assert!(near(strip.y, 8.5) && near(strip.height, 10.0));
+        let spots = caption
+            .parts
+            .iter()
+            .map(|DrawnCaptionPart { icon, words }| {
+                let icon = icon.map(|icon| Point {
+                    x: icon.x,
+                    y: icon.y,
+                });
+                [icon, *words].map(|at| at.map_or_else(String::new, |at| at.to_string()))
+            });
+        assert_eq!(
+            spots.collect::<Vec<_>>(),
+            [["5,8.5", ""], ["", "18,16.5"], ["42.6,8.5", "55.6,16.5"]]
+        );
+        assert_eq!(
+            Edge::default().drawn_caption(Point { x: 0.0, y: 0.0 }),
+            None
+        );
     }
 }

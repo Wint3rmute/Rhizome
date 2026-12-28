@@ -2,11 +2,7 @@
   // One annotation's Markdown text as SVG <text>/<tspan> runs (pure SVG, no
   // foreignObject). DiagramCanvas is the only caller, so the modeling page,
   // static, embed, and book views cannot drift apart.
-  import { ANNOTATION_FONT_SIZE, ANNOTATION_LINE_HEIGHT } from "./geometry";
-  import {
-    ANNOTATION_MD_INDENT_PX,
-    annotationSvgLines,
-  } from "./annotationMarkdown";
+  import { note_lines } from "rhizome";
   import { textRunBox } from "./textRunBox";
 
   let {
@@ -49,7 +45,7 @@
     }
   }
 
-  const lines = $derived(annotationSvgLines(text));
+  const lines = $derived(note_lines(text));
 
   // Inline-code markers, drawn as their own <rect>s because SVG text has no
   // background box. Boxes are measured from the rendered tspans' glyphs
@@ -77,20 +73,19 @@
     if (el === undefined) return;
     const next: Record<string, CodeBox> = {};
     for (const [li, line] of lines.entries()) {
-      // Fenced code blocks use `span.code` too, but only *inline* spans get a
-      // marker (fenced blocks stay plain, matching the HTML renderer).
-      if (line.codeBlock === true) continue;
-      for (const [si, span] of line.spans.entries()) {
-        if (span.code !== true) continue;
+      // A block of code stays plain, as in the HTML renderer.
+      if (line.codeBlock) continue;
+      for (const [ri, run] of line.runs.entries()) {
+        if (!run.marks.includes("code")) continue;
         const target = el.querySelector<SVGTextContentElement>(
-          `[data-code="${li}-${si}"]`,
+          `[data-code="${li}-${ri}"]`,
         );
         if (target === null) continue;
         const box = textRunBox(target);
         if (box === null) continue;
         const padX = CODE_PAD_X * scale;
         const padY = CODE_PAD_Y * scale;
-        next[`${li}-${si}`] = {
+        next[`${li}-${ri}`] = {
           x: box.x - padX,
           y: box.y - padY,
           width: box.width + 2 * padX,
@@ -117,65 +112,54 @@
 
 <text
   bind:this={textEl}
-  {x}
-  {y}
   {fill}
-  font-size={ANNOTATION_FONT_SIZE * scale}
   text-anchor="start"
   style={pointerEventsNone
     ? "pointer-events: none; user-select: none"
     : "user-select: none"}
 >
-  {#each lines as line, li (li)}
-    {const lineSize = $derived(line.size ?? 1)}
-    {const lineX = $derived(
-      x + (line.indent ?? 0) * ANNOTATION_MD_INDENT_PX * scale,
-    )}
+  {#each lines as { runs, start, font, codeBlock }, li (li)}
     <tspan
-      x={lineX}
-      dy={li === 0 ? 0 : ANNOTATION_LINE_HEIGHT * scale}
-      font-size={ANNOTATION_FONT_SIZE * lineSize * scale}
-      font-weight={line.bold ? "bold" : undefined}
-      font-style={line.quote ? "italic" : undefined}
+      x={x + start.x * scale}
+      y={y + start.y * scale}
+      font-size={font * scale}
     >
-      {#if line.spans.length === 0}
+      {#if runs.length === 0}
         &nbsp;
       {:else}
-        {#each line.spans as span, si (si)}
+        {#each runs as { text: words, marks, href }, ri (ri)}
           {#snippet run()}
             <tspan
-              data-code={span.code && line.codeBlock !== true
-                ? `${li}-${si}`
+              data-code={marks.includes("code") && !codeBlock
+                ? `${li}-${ri}`
                 : undefined}
-              font-weight={span.bold || line.bold ? "bold" : undefined}
-              font-style={span.italic || line.quote ? "italic" : undefined}
-              text-decoration={span.strike
+              font-weight={marks.includes("bold") ? "bold" : undefined}
+              font-style={marks.includes("italic") ? "italic" : undefined}
+              text-decoration={marks.includes("strike")
                 ? "line-through"
-                : span.link
+                : marks.includes("link")
                   ? "underline"
                   : undefined}
-              font-family={span.code || line.codeBlock
-                ? "monospace"
-                : undefined}
-              fill={span.link ? "var(--color-primary)" : undefined}
+              font-family={marks.includes("code") ? "monospace" : undefined}
+              fill={marks.includes("link") ? "var(--color-primary)" : undefined}
             >
-              {span.text}
+              {words}
             </tspan>
           {/snippet}
-          {#if span.href !== undefined}
+          {#if href !== undefined}
             <a
               data-testid="annotation-link"
-              href={span.href}
+              {href}
               target="_blank"
               rel="external noopener noreferrer"
               style:pointer-events="auto"
               style:cursor={linksNeedModifier ? undefined : "pointer"}
               onclick={(event) => {
-                onLinkClick(event, span.href ?? "");
+                onLinkClick(event, href);
               }}
             >
               {#if linksNeedModifier}
-                <title>{`${span.href} — Ctrl/Cmd+click to open`}</title>
+                <title>{`${href} — Ctrl/Cmd+click to open`}</title>
               {/if}
               {@render run()}
             </a>

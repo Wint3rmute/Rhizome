@@ -1,9 +1,9 @@
 // A diagram scene is the only input the shared canvas draws. What a view or the
 // breakdown of a connection shows comes from Rust, and hosts add how it looks
-// right now, such as what is selected. The canvas never loads a view, owns the
-// camera, or decides what a pointer event means. Node and edge ids are strings
-// so a later tween can keep the same DOM node across frames; paint order is the
-// array order.
+// right now, such as what is selected. Where all of it goes comes from Rust too
+// (see `drawingOf`). The canvas never loads a view, owns the camera, or decides
+// what a pointer event means. Node and edge ids are strings so a later tween can
+// keep the same DOM node across frames; paint order is the array order.
 import type {
   Scene,
   SceneCaption,
@@ -13,33 +13,9 @@ import type {
   SceneNote,
   ScenePort,
 } from "rhizome";
-import {
-  arrowheadPoints,
-  type Box,
-  computePortPositions,
-  computeVisibleConnections,
-  connectionLabelPoint,
-  type ConnectionOrientation,
-  elbowKnee,
-  elbowPath,
-  type Point,
-  type PortAnchor,
-  type PortGeometry,
-  type PortTag,
-  type FontSize,
-  type TextAlign,
-} from "./geometry";
-import { tagWidth } from "./tag";
+import type { Box, Point } from "./geometry";
 
 export type DiagramNodeHandles = "none" | "connect" | "resize" | "both";
-
-/** A label mid-transition: where it is coming from, `t` of the way along. */
-export interface LabelTween {
-  from: TextAlign;
-  /** Size the label is leaving; absent means "medium". */
-  fromFontSize?: FontSize | undefined;
-  t: number;
-}
 
 export interface DiagramPort extends ScenePort {
   /** Fade of a shown port mid-transition (absent: fully shown). */
@@ -59,10 +35,6 @@ export interface DiagramNode extends SceneNode {
   handles: DiagramNodeHandles;
   /** 1 while resting. Below 1 only while a transition is fading this node. */
   opacity?: number | undefined;
-  /** Only while a transition changes `box.textAlign` or `box.fontSize`: the
-   * alignment and size the label is leaving and the tween's progress, so the
-   * renderer can slide and grow/shrink it. */
-  labelTween?: LabelTween | undefined;
 }
 
 export interface EdgeCaption extends SceneCaption {
@@ -70,11 +42,11 @@ export interface EdgeCaption extends SceneCaption {
   opacity?: number | undefined;
 }
 
-export interface DiagramEdge extends Omit<SceneEdge, "connection" | "caption"> {
+export interface DiagramEdge extends SceneEdge {
   /** The selected connection is realized by this one: the canvas pulses it. */
   realizing?: boolean | undefined;
   opacity?: number | undefined;
-  caption?: EdgeCaption | undefined;
+  caption?: EdgeCaption;
 }
 
 export interface DiagramLine extends SceneLine {
@@ -89,12 +61,7 @@ export interface DiagramNote extends SceneNote {
 
 export type DiagramOverlay =
   | { type: "marquee"; box: Box }
-  | {
-      type: "rubber-band";
-      from: { x: number; y: number };
-      to: { x: number; y: number };
-      orientation: ConnectionOrientation;
-    };
+  | { type: "rubber-band"; from: Point; to: Point };
 
 export interface DiagramScene {
   nodes: DiagramNode[];
@@ -102,246 +69,6 @@ export interface DiagramScene {
   edges: DiagramEdge[];
   notes: DiagramNote[];
   overlays: DiagramOverlay[];
-}
-
-/**
- * Port labels named by `edges` at `nodeIndex`. A port renders only when a
- * drawn edge names it (or a connect drag is revealing drop targets) —
- * ports whose connections are not in this view stay hidden instead of
- * cluttering the outline, no matter what is selected.
- */
-export function portsUsedByEdges(
-  edges: readonly Pick<DiagramEdge, "from" | "to" | "fromPort" | "toPort">[],
-  nodeIndex: number,
-): Set<string> {
-  const out = new Set<string>();
-  for (const edge of edges) {
-    if (edge.from === nodeIndex && edge.fromPort !== undefined) {
-      out.add(edge.fromPort);
-    }
-    if (edge.to === nodeIndex && edge.toPort !== undefined) {
-      out.add(edge.toPort);
-    }
-  }
-  return out;
-}
-
-/**
- * Per-port fade during view transitions, riding the naming edges' own
- * opacities. A port renders only when a drawn edge names it (see
- * `portsUsedByEdges`); while a transition crossfades that edge, the port
- * dot/label must ride the same tween — otherwise the port sits at full
- * opacity until the edge vanishes, then blinks out (or blinks in while
- * its edge fades up). The strongest naming edge wins, so a port shared by
- * a staying edge and a leaving one never dips. Resting edges carry no
- * opacity, which counts as 1 (fully shown).
- */
-export function portLabelOpacity(
-  edges: readonly Pick<
-    DiagramEdge,
-    "from" | "to" | "fromPort" | "toPort" | "opacity"
-  >[],
-  nodeIndex: number,
-): Map<string, number> {
-  const out = new Map<string, number>();
-  for (const edge of edges) {
-    const opacity = edge.opacity ?? 1;
-    if (edge.from === nodeIndex && edge.fromPort !== undefined) {
-      out.set(edge.fromPort, Math.max(out.get(edge.fromPort) ?? 0, opacity));
-    }
-    if (edge.to === nodeIndex && edge.toPort !== undefined) {
-      out.set(edge.toPort, Math.max(out.get(edge.toPort) ?? 0, opacity));
-    }
-  }
-  return out;
-}
-
-/** What the drawn edges say about one node's ports; see {@link portEdgeSummary}. */
-export interface PortEdgeInfo {
-  /** Labels a drawn edge names ({@link portsUsedByEdges}). */
-  used: Set<string>;
-  /** Fade per label ({@link portLabelOpacity}). */
-  fades: Map<string, number>;
-  /** Labels a selected edge names. */
-  selected: Set<string>;
-}
-
-/**
- * {@link portsUsedByEdges}, {@link portLabelOpacity} and the selected-edge
- * variant for every node at once, in one pass over the edges. The canvas
- * needs all three per node on every render (every frame of a transition);
- * asking per node walked every edge once per node, three times over.
- */
-export function portEdgeSummary(
-  edges: readonly Pick<
-    DiagramEdge,
-    "from" | "to" | "fromPort" | "toPort" | "opacity" | "selected"
-  >[],
-): Map<number, PortEdgeInfo> {
-  const out = new Map<number, PortEdgeInfo>();
-  const note = (
-    nodeIndex: number,
-    label: string,
-    opacity: number,
-    selected: boolean,
-  ): void => {
-    let info = out.get(nodeIndex);
-    if (!info) {
-      info = { used: new Set(), fades: new Map(), selected: new Set() };
-      out.set(nodeIndex, info);
-    }
-    info.used.add(label);
-    info.fades.set(label, Math.max(info.fades.get(label) ?? 0, opacity));
-    if (selected) info.selected.add(label);
-  };
-  for (const edge of edges) {
-    const opacity = edge.opacity ?? 1;
-    if (edge.fromPort !== undefined) {
-      note(edge.from, edge.fromPort, opacity, edge.selected);
-    }
-    if (edge.toPort !== undefined) {
-      note(edge.to, edge.toPort, opacity, edge.selected);
-    }
-  }
-  return out;
-}
-
-/** Each node's box by arena index; the last node on an index wins. */
-export function boxesByIndex(
-  nodes: readonly DiagramNode[],
-): Map<number, DiagramNode["box"]> {
-  return new Map(nodes.map((node) => [node.index, node.box]));
-}
-
-const NO_LABELS: ReadonlySet<string> = new Set();
-const NO_FADES: ReadonlyMap<string, number> = new Map();
-
-/** A node with its ports placed on its outline (node-local). */
-export interface NodePortLayout {
-  node: DiagramNode;
-  ports: PortGeometry[];
-  /** Labels the view marks as shown (`port.visible`). */
-  shown: ReadonlySet<string>;
-  /** Mid-transition fade of shown ports that carry one (`port.opacity`). */
-  fades: ReadonlyMap<string, number>;
-}
-
-/**
- * Places every node's ports once per render: the node-local spots the port
- * layer draws, and the world-space anchors edges follow, keyed by node index
- * then port label. A node without ports adds no anchors, so it never hides an
- * earlier node's anchors under a shared index (a fading-out node can carry an
- * index from the previous model).
- */
-export function layoutScenePorts(nodes: readonly DiagramNode[]): {
-  perNode: NodePortLayout[];
-  anchors: Map<number, Map<string, PortAnchor>>;
-} {
-  const anchors = new Map<number, Map<string, PortAnchor>>();
-  const perNode = nodes.map((node) => {
-    if (node.ports.length === 0) {
-      return { node, ports: [], shown: NO_LABELS, fades: NO_FADES };
-    }
-    const ports = computePortPositions(
-      node.box.width,
-      node.box.height,
-      node.ports,
-    );
-    const inner = new Map<string, PortAnchor>();
-    for (const port of ports) {
-      inner.set(port.label, {
-        x: node.box.x + port.x,
-        y: node.box.y + port.y,
-        side: port.side,
-      });
-    }
-    anchors.set(node.index, inner);
-    const shown = new Set(
-      node.ports.filter((port) => port.visible).map((p) => p.label),
-    );
-    const fades = node.ports.some((port) => port.opacity !== undefined)
-      ? new Map(
-          node.ports.flatMap((port) =>
-            port.opacity !== undefined ? [[port.label, port.opacity]] : [],
-          ),
-        )
-      : NO_FADES;
-    return { node, ports, shown, fades };
-  });
-  return { perNode, anchors };
-}
-
-/** What an edge is drawn from. */
-export interface DrawnEdge {
-  conn: DiagramEdge;
-  path: string;
-  heads: string[];
-  /** Middle of the name. */
-  name: Point;
-}
-
-/**
- * Routes every edge whose two boxes are in the scene. Its name keeps clear of
- * the port tags and arrowheads at the ends. Between pins it stays in the very
- * middle, where the lines from and to other connections meet it.
- */
-export function layoutSceneEdges(
-  edges: DiagramEdge[],
-  boxes: ReadonlyMap<number, Box>,
-  anchors: ReadonlyMap<number, ReadonlyMap<string, PortAnchor>>,
-): DrawnEdge[] {
-  const portAt = (index: number, label: string) =>
-    anchors.get(index)?.get(label);
-  // The label tag a connection end's port draws, so the connection label can
-  // keep clear of it (see connectionLabelPoint).
-  const portTag = (
-    index: number,
-    label: string | undefined,
-  ): PortTag | undefined => {
-    if (label === undefined) return undefined;
-    const port = portAt(index, label);
-    return port && { side: port.side, width: tagWidth(label) };
-  };
-  return computeVisibleConnections(
-    edges,
-    (index) => boxes.get(index),
-    portAt,
-  ).map(({ conn, a, b, orientation, endOrientation }): DrawnEdge => {
-    const { arrow } = conn;
-    const ends = {
-      a: portTag(conn.from, conn.fromPort),
-      b: portTag(conn.to, conn.toPort),
-      arrowA: arrow === "backward" || arrow === "both",
-      arrowB: arrow === "forward" || arrow === "both",
-    };
-    return {
-      conn,
-      path: elbowPath(
-        a.x,
-        a.y,
-        b.x,
-        b.y,
-        orientation,
-        10,
-        endOrientation,
-        elbowKnee(a, b, orientation, endOrientation, ends),
-      ),
-      // Marker heads would be painted in their own viewport and ignore the
-      // group's opacity, so a fading connection would leave a solid arrow
-      // behind. These are drawn in the same group as the line.
-      heads: [
-        ...(ends.arrowB ? [arrowheadPoints(b, a, endOrientation)] : []),
-        ...(ends.arrowA ? [arrowheadPoints(a, b, orientation)] : []),
-      ],
-      name: connectionLabelPoint(
-        a,
-        b,
-        orientation,
-        endOrientation,
-        conn.pins ? undefined : ends,
-      ),
-    };
-  });
 }
 
 /** What a view shows where nobody can edit it. */
@@ -374,7 +101,7 @@ export function buildEditorScene(
   shown: Scene,
   state: {
     selectedNodeIndexes: ReadonlySet<number>;
-    /** `"all"` while a connection drag is active — every node shows side handles. Otherwise the set of indexes that do. Resize handles are always on. */
+    /** `"all"` while a connection drag is active — every node shows side handles and all of its ports, as something to drop on. Otherwise the set of indexes that show side handles. Resize handles are always on. */
     connectHandles: ReadonlySet<number> | "all";
     selectedNoteIndexes: ReadonlySet<number>;
     reparentTargetIndex: number | null;
@@ -389,16 +116,16 @@ export function buildEditorScene(
   const overlays: DiagramOverlay[] = [];
   if (state.marquee) overlays.push({ type: "marquee", box: state.marquee });
   if (state.rubberBand) {
-    overlays.push({
-      type: "rubber-band",
-      ...state.rubberBand,
-      orientation: "horizontal",
-    });
+    overlays.push({ type: "rubber-band", ...state.rubberBand });
   }
 
   return {
     nodes: shown.nodes.map((node) => ({
       ...node,
+      ports:
+        connectHandles === "all"
+          ? node.ports.map((port) => ({ ...port, visible: true }))
+          : node.ports,
       selected: state.selectedNodeIndexes.has(node.index),
       dimmed: false,
       reparentTarget: node.index === state.reparentTargetIndex,

@@ -1,14 +1,5 @@
 import { describe, expect, it } from "vitest";
-import {
-  buildEditorScene,
-  buildReadOnlyScene,
-  type DiagramNode,
-  layoutScenePorts,
-  portEdgeSummary,
-  portLabelOpacity,
-  portsUsedByEdges,
-} from "./scene";
-import { computePortPositions } from "./geometry";
+import { buildEditorScene, buildReadOnlyScene } from "./scene";
 import { sceneOf } from "../../../../../testing/sceneOf";
 
 const box = (x: number, y: number) => ({
@@ -20,7 +11,15 @@ const box = (x: number, y: number) => ({
 
 const shown = sceneOf({
   nodes: [
-    { label: "a", index: 3, box: box(0, 0) },
+    {
+      label: "a",
+      index: 3,
+      box: box(0, 0),
+      ports: [
+        { label: "out", role: "provider" },
+        { label: "usb", role: "peer", visible: true },
+      ],
+    },
     { label: "b", index: 4, parentIndex: 3, box: box(200, 0) },
   ],
   edges: [
@@ -115,16 +114,11 @@ describe("buildEditorScene", () => {
     ]);
     expect(scene.overlays).toEqual([
       { type: "marquee", box: { x: 1, y: 2, width: 3, height: 4 } },
-      {
-        type: "rubber-band",
-        from: { x: 0, y: 0 },
-        to: { x: 8, y: 9 },
-        orientation: "horizontal",
-      },
+      { type: "rubber-band", from: { x: 0, y: 0 }, to: { x: 8, y: 9 } },
     ]);
   });
 
-  it("shows connect handles on every node while a connection drag is active", () => {
+  it("shows every handle and port while a connection is drawn", () => {
     const scene = buildEditorScene(shown, {
       selectedNodeIndexes: new Set(),
       connectHandles: "all",
@@ -135,149 +129,10 @@ describe("buildEditorScene", () => {
     });
 
     expect(scene.nodes.map((node) => node.handles)).toEqual(["both", "both"]);
+    expect(scene.nodes[0]?.ports).toEqual([
+      { label: "out", role: "provider", visible: true },
+      { label: "usb", role: "peer", visible: true },
+    ]);
     expect(scene.overlays).toEqual([]);
-  });
-});
-
-describe("portsUsedByEdges", () => {
-  it("collects endpoint ports named by edges at a node", () => {
-    const edges = [
-      { from: 0, to: 1, fromPort: "out", toPort: "in" },
-      { from: 0, to: 2, fromPort: "out" },
-    ];
-    expect(portsUsedByEdges(edges, 0)).toEqual(new Set(["out"]));
-    expect(portsUsedByEdges(edges, 1)).toEqual(new Set(["in"]));
-    expect(portsUsedByEdges(edges, 2)).toEqual(new Set());
-  });
-
-  it("ignores edges that name no ports", () => {
-    const edges = [{ from: 0, to: 1 }];
-    expect(portsUsedByEdges(edges, 0)).toEqual(new Set());
-    expect(portsUsedByEdges(edges, 1)).toEqual(new Set());
-  });
-
-  it("ignores edges at other nodes", () => {
-    const edges = [{ from: 1, to: 2, fromPort: "x", toPort: "y" }];
-    expect(portsUsedByEdges(edges, 0)).toEqual(new Set());
-  });
-});
-
-describe("portLabelOpacity", () => {
-  it("counts resting edges (no opacity) as fully shown", () => {
-    const edges = [{ from: 0, to: 1, fromPort: "out", toPort: "in" }];
-    expect(portLabelOpacity(edges, 0)).toEqual(new Map([["out", 1]]));
-    expect(portLabelOpacity(edges, 1)).toEqual(new Map([["in", 1]]));
-  });
-
-  it("rides the naming edge's tween opacity, both directions", () => {
-    const leaving = [{ from: 0, to: 1, fromPort: "out", opacity: 0.25 }];
-    expect(portLabelOpacity(leaving, 0)).toEqual(new Map([["out", 0.25]]));
-    const arriving = [{ from: 0, to: 1, toPort: "in", opacity: 0.75 }];
-    expect(portLabelOpacity(arriving, 1)).toEqual(new Map([["in", 0.75]]));
-  });
-
-  it("keeps the strongest naming edge so shared ports never dip", () => {
-    const edges = [
-      { from: 0, to: 1, fromPort: "out", opacity: 0.2 },
-      { from: 0, to: 2, fromPort: "out", opacity: 1 },
-    ];
-    expect(portLabelOpacity(edges, 0)).toEqual(new Map([["out", 1]]));
-  });
-
-  it("names nothing when no edge names a port at the node", () => {
-    expect(portLabelOpacity([{ from: 0, to: 1 }], 0)).toEqual(new Map());
-    expect(
-      portLabelOpacity(
-        [{ from: 1, to: 2, fromPort: "x", toPort: "y", opacity: 0.5 }],
-        0,
-      ),
-    ).toEqual(new Map());
-  });
-});
-
-describe("portEdgeSummary", () => {
-  const edges = [
-    { from: 0, to: 1, fromPort: "out", toPort: "in", selected: false },
-    { from: 0, to: 2, fromPort: "out", opacity: 0.2, selected: true },
-    {
-      from: 2,
-      to: 2,
-      fromPort: "a",
-      toPort: "b",
-      opacity: 0.5,
-      selected: false,
-    },
-    { from: 1, to: 0, selected: true },
-  ];
-
-  it("matches the per-node helpers for every node in one pass", () => {
-    const summary = portEdgeSummary(edges);
-    for (const index of [0, 1, 2]) {
-      expect(summary.get(index)?.used).toEqual(portsUsedByEdges(edges, index));
-      expect(summary.get(index)?.fades).toEqual(portLabelOpacity(edges, index));
-      expect(summary.get(index)?.selected).toEqual(
-        portsUsedByEdges(
-          edges.filter((edge) => edge.selected),
-          index,
-        ),
-      );
-    }
-  });
-
-  it("has no entry for a node no edge names a port of", () => {
-    expect(portEdgeSummary(edges).has(3)).toBe(false);
-  });
-});
-
-describe("layoutScenePorts", () => {
-  const node = (
-    id: string,
-    index: number,
-    x: number,
-    ports: DiagramNode["ports"],
-  ): DiagramNode => ({
-    id,
-    index,
-    label: id,
-    box: { x, y: 10, width: 100, height: 60, textAlign: "center" },
-    selected: false,
-    dimmed: false,
-    reparentTarget: false,
-    ports,
-    handles: "none",
-  });
-
-  it("places each node's ports locally and anchors them in world space", () => {
-    const ports: DiagramNode["ports"] = [
-      { label: "in", role: "consumer", visible: false },
-      { label: "out", role: "provider", visible: false },
-    ];
-    const { perNode, anchors } = layoutScenePorts([node("a", 0, 40, ports)]);
-    const local = computePortPositions(100, 60, ports);
-    expect(perNode[0]?.ports).toEqual(local);
-    expect(anchors.get(0)?.get("out")).toEqual({
-      x: 40 + (local[1]?.x ?? NaN),
-      y: 10 + (local[1]?.y ?? NaN),
-      side: "right",
-    });
-  });
-
-  it("does not let a portless node hide another node's anchors on its index", () => {
-    const { perNode, anchors } = layoutScenePorts([
-      node("leaving", 0, 0, [{ label: "p", role: "peer", visible: false }]),
-      node("arriving", 0, 200, []),
-    ]);
-    expect(perNode[1]?.ports).toEqual([]);
-    expect(anchors.get(0)?.has("p")).toBe(true);
-  });
-
-  it("collects the mid-transition fade of shown ports", () => {
-    const { perNode } = layoutScenePorts([
-      node("a", 0, 0, [
-        { label: "eth", role: "peer", visible: true, opacity: 0.25 },
-        { label: "wg", role: "peer", visible: true },
-      ]),
-    ]);
-    expect(perNode[0]?.fades).toEqual(new Map([["eth", 0.25]]));
   });
 });

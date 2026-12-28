@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { beforeAll, describe, expect, it } from "vitest";
 import {
   advance,
   blendCamera,
@@ -12,7 +12,11 @@ import {
   sceneBounds,
   TRANSITION_MS,
 } from "./blend";
+import { drawingOf } from "./drawing";
 import type { DiagramScene } from "./scene";
+import { initWasmForTests } from "../../../../../testing/wasmInit";
+
+beforeAll(initWasmForTests);
 
 function node(
   id: string,
@@ -30,6 +34,23 @@ function node(
     reparentTarget: false,
     ports: [],
     handles: "none",
+    ...extra,
+  };
+}
+
+function edge(
+  id: string,
+  to: number,
+  extra: Partial<DiagramScene["edges"][number]> = {},
+): DiagramScene["edges"][number] {
+  return {
+    id,
+    connection: 0,
+    label: id,
+    from: 0,
+    to,
+    arrow: "forward",
+    selected: false,
     ...extra,
   };
 }
@@ -79,6 +100,14 @@ describe("blendScenes", () => {
     expect(mid.nodes[0]?.opacity).toBe(1);
   });
 
+  it("can be drawn between two places as far apart as numbers go", () => {
+    const at = (x: number) => scene({ nodes: [node("a", x, 0)] });
+    for (const t of [0, 0.5, 1]) {
+      const mid = blendScenes(at(1.7e308), at(-1.7e308), t);
+      expect(drawingOf(mid).nodes).toHaveLength(1);
+    }
+  });
+
   it("fades a new node in at its target box", () => {
     const mid = blendScenes(
       scene(),
@@ -101,44 +130,14 @@ describe("blendScenes", () => {
     expect(mid.nodes[0]?.opacity).toBeCloseTo(0.5);
   });
 
-  it("keeps ports on matched nodes and lerps same-side offsets", () => {
-    const from = scene({
-      nodes: [
-        node("a", 0, 0, {
-          ports: [
-            {
-              label: "p",
-              role: "provider",
-              visible: false,
-              spot: { side: "right", offset: 0.2 },
-            },
-          ],
-        }),
-      ],
-    });
-    const to = scene({
-      nodes: [
-        node("a", 100, 40, {
-          ports: [
-            {
-              label: "p",
-              role: "provider",
-              visible: false,
-              spot: { side: "right", offset: 0.8 },
-            },
-          ],
-        }),
-      ],
-    });
-    const mid = blendScenes(from, to, 0.5);
-    expect(mid.nodes[0]?.ports).toEqual([
-      {
-        label: "p",
-        role: "provider",
-        visible: false,
-        spot: { side: "right", offset: 0.5 },
-      },
-    ]);
+  it("leaves out ports that neither view draws", () => {
+    const ports = [{ label: "p", role: "provider" as const, visible: false }];
+    const mid = blendScenes(
+      scene({ nodes: [node("a", 0, 0, { ports })] }),
+      scene({ nodes: [node("a", 100, 40, { ports })] }),
+      0.5,
+    );
+    expect(mid.nodes[0]?.ports).toEqual([]);
   });
 
   it("keeps shown ports shown mid-tween on matched nodes", () => {
@@ -211,15 +210,6 @@ describe("blendScenes", () => {
 
   it("slides a port an edge drew in the old view", () => {
     // Not marked shown, but a drawn edge named it: it was on screen.
-    const edge = {
-      id: "e:0:1",
-      label: "e",
-      from: 0,
-      to: 1,
-      fromPort: "p",
-      arrow: "forward" as const,
-      selected: false,
-    };
     const b = node("b", 200, 0, { index: 1 });
     const from = scene({
       nodes: [
@@ -235,7 +225,7 @@ describe("blendScenes", () => {
         }),
         b,
       ],
-      edges: [edge],
+      edges: [edge("e", 1, { fromPort: "p" })],
     });
     const to = scene({
       nodes: [
@@ -315,7 +305,7 @@ describe("blendScenes", () => {
             {
               label: "p",
               role: "provider",
-              visible: false,
+              visible: true,
               spot: { side: "right", offset: 0.8 },
             },
           ],
@@ -325,7 +315,7 @@ describe("blendScenes", () => {
     const to = scene({
       nodes: [
         node("a", 0, 0, {
-          ports: [{ label: "p", role: "provider", visible: false }],
+          ports: [{ label: "p", role: "provider", visible: true }],
         }),
       ],
     });
@@ -344,7 +334,7 @@ describe("blendScenes", () => {
             {
               label: "p",
               role: "peer",
-              visible: false,
+              visible: true,
               spot: { side: "left", offset: 0.5 },
             },
           ],
@@ -358,7 +348,7 @@ describe("blendScenes", () => {
             {
               label: "p",
               role: "peer",
-              visible: false,
+              visible: true,
               spot: { side: "right", offset: 0.5 },
             },
           ],
@@ -373,20 +363,11 @@ describe("blendScenes", () => {
   });
 
   it("keeps edge port refs so anchored routing survives the tween", () => {
-    const edge = {
-      id: "e:0:1",
-      label: "e",
-      from: 0,
-      to: 1,
-      fromPort: "p",
-      toPort: "q",
-      arrow: "forward" as const,
-      selected: false,
-    };
     const nodes = [node("a", 0, 0), node("b", 200, 0, { index: 1 })];
+    const edges = [edge("e", 1, { fromPort: "p", toPort: "q" })];
     const mid = blendScenes(
-      scene({ nodes, edges: [edge] }),
-      scene({ nodes, edges: [edge] }),
+      scene({ nodes, edges }),
+      scene({ nodes, edges }),
       0.5,
     );
     expect(mid.edges[0]).toMatchObject({ fromPort: "p", toPort: "q" });
@@ -426,7 +407,11 @@ describe("blendScenes", () => {
     });
     const mid = blendScenes(from, to, 0.25);
     expect(mid.nodes[0]?.box.textAlign).toBe("top-left");
-    expect(mid.nodes[0]?.labelTween).toEqual({ from: "center", t: 0.25 });
+    expect(mid.nodes[0]?.labelTween).toEqual({
+      from: "center",
+      fromFontSize: "medium",
+      t: 0.25,
+    });
   });
 
   it("hands a changed font size to the renderer to grow", () => {
@@ -453,7 +438,11 @@ describe("blendScenes", () => {
     });
     const mid = blendScenes(from, to, 0.5);
     expect(mid.nodes[0]?.box.fontSize).toBe("xl");
-    expect(mid.nodes[0]?.labelTween).toEqual({ from: "center", t: 0.5 });
+    expect(mid.nodes[0]?.labelTween).toEqual({
+      from: "center",
+      fromFontSize: "medium",
+      t: 0.5,
+    });
 
     // ...and back down, remembering the size it is leaving.
     const back = blendScenes(to, from, 0.5);
@@ -483,6 +472,13 @@ describe("blendScenes", () => {
     expect(blendScenes(from, to, 0.5).nodes[0]?.labelTween).toBeUndefined();
   });
 
+  it("fades a leaving label out where an interrupted transition left it", () => {
+    const labelTween = { from: "top-left" as const, t: 0.5 };
+    const from = scene({ nodes: [node("fc", 0, 0, { labelTween })] });
+    const mid = blendScenes(from, scene(), 0.2);
+    expect(mid.nodes[0]?.labelTween).toEqual(labelTween);
+  });
+
   it("leaves the label alone when the alignment does not change", () => {
     const from = scene({ nodes: [node("fc", 0, 0)] });
     const to = scene({ nodes: [node("fc", 50, 0)] });
@@ -510,15 +506,8 @@ describe("blendScenes", () => {
   });
 
   it("stops every edge highlight while a tween is in flight", () => {
-    const highlighted = (id: string, to: number) => ({
-      id,
-      label: id,
-      from: 0,
-      to,
-      arrow: "forward" as const,
-      selected: true,
-      realizing: true,
-    });
+    const highlighted = (id: string, to: number) =>
+      edge(id, to, { selected: true, realizing: true });
     const a = node("a", 0, 0, { index: 0 });
     const b = node("b", 200, 0, { index: 1 });
     const gone = node("gone", 0, 200, { index: 2 });
@@ -540,20 +529,8 @@ describe("blendScenes", () => {
   });
 
   describe("between connection breakdowns", () => {
-    const hop = (
-      id: string,
-      y: number,
-      extra: Partial<DiagramScene["edges"][number]> = {},
-    ): DiagramScene["edges"][number] => ({
-      id,
-      label: id,
-      from: 0,
-      to: 1,
-      arrow: "forward" as const,
-      selected: false,
-      pins: { a: { x: 0, y }, b: { x: 100 + y, y } },
-      ...extra,
-    });
+    const hop: typeof edge = (id, y, extra) =>
+      edge(id, 1, { pins: { a: { x: 0, y }, b: { x: 100 + y, y } }, ...extra });
 
     it("moves a hop with its pins, wherever the boxes are", () => {
       const mid = blendScenes(

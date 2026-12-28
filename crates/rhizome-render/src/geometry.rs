@@ -5,7 +5,7 @@
 
 use crate::tag::{TAG_HEIGHT, mono_width};
 use rhizome_core::{ConnectionSide, FontSize};
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use std::fmt;
 
 /// Size of a component's label at the default [`FontSize`].
@@ -21,8 +21,11 @@ const ICON_GAP: f64 = 4.0;
 /// to make room for each other.
 const ICON_LIFT: f64 = 20.0;
 const LABEL_DROP: f64 = 10.0;
-/// From the middle of a line of text up to the top of its letters, in em.
-const MIDDLE_TO_TOP_EM: f64 = -0.5252;
+/// From the top of a label down to its baseline, in em. That is a little more
+/// than the height of a capital letter.
+const TOP_TO_BASELINE_EM: f64 = 0.816;
+/// From the middle of a label down to its baseline, in em.
+const MIDDLE_TO_BASELINE_EM: f64 = 0.2908;
 
 /// Length of an arrowhead along the line, and half of its width.
 pub(crate) const ARROW_LENGTH: f64 = 8.0;
@@ -40,7 +43,7 @@ pub(crate) const PORT_INSET: f64 = 0.08;
 const PIN_SIZE: f64 = 7.0;
 
 /// A point on the canvas.
-#[derive(Clone, Copy, Debug, PartialEq, Serialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
 #[cfg_attr(feature = "typescript", derive(tsify::Tsify))]
 #[cfg_attr(feature = "typescript", tsify(type_prefix = "Scene"))]
 pub struct Point {
@@ -66,7 +69,7 @@ pub struct Rect {
 }
 
 /// How a component's label is placed in its box.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "typescript", derive(tsify::Tsify))]
 #[serde(rename_all = "kebab-case")]
 pub enum TextAlign {
@@ -81,6 +84,7 @@ pub enum TextAlign {
 
 /// Where an icon goes, and how wide and high it is.
 #[derive(Clone, Copy, Debug, PartialEq, Serialize)]
+#[cfg_attr(feature = "typescript", derive(tsify::Tsify))]
 pub struct IconSpot {
     /// Left edge.
     pub x: f64,
@@ -92,6 +96,7 @@ pub struct IconSpot {
 
 /// The part of a text that sits on its [`TextSpot`].
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
+#[cfg_attr(feature = "typescript", derive(tsify::Tsify))]
 #[serde(rename_all = "lowercase")]
 pub enum TextAnchor {
     /// The left end.
@@ -102,10 +107,11 @@ pub enum TextAnchor {
 
 /// Where a line of text goes.
 #[derive(Clone, Copy, Debug, PartialEq, Serialize)]
+#[cfg_attr(feature = "typescript", derive(tsify::Tsify))]
 pub struct TextSpot {
     /// Where the `anchor` of the text is.
     pub x: f64,
-    /// Top of the letters: what CSS calls the hanging baseline.
+    /// Its baseline.
     pub y: f64,
     /// Which part of the text is at `x`.
     pub anchor: TextAnchor,
@@ -115,8 +121,11 @@ pub struct TextSpot {
 
 /// Where a component's icon and label go, from the top left of its box.
 #[derive(Clone, Copy, Debug, PartialEq, Serialize)]
+#[cfg_attr(feature = "typescript", derive(tsify::Tsify))]
 pub struct LabelLayout {
     /// `None` for a component without an icon.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "typescript", tsify(optional))]
     pub icon: Option<IconSpot>,
     /// The label.
     pub text: TextSpot,
@@ -160,8 +169,12 @@ pub(crate) struct Num(pub(crate) f64);
 impl fmt::Display for Num {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         let rounded = (self.0 * 1000.0).round() / 1000.0;
+        // An animation writes thousands of numbers for each of its frames, and
+        // this is faster than `{}`.
+        let mut buffer = zmij::Buffer::new();
         // Adding zero makes a negative zero positive.
-        write!(f, "{}", rounded + 0.0)
+        let number = buffer.format(rounded + 0.0);
+        f.write_str(number.strip_suffix(".0").unwrap_or(number))
     }
 }
 
@@ -366,10 +379,13 @@ pub(crate) fn label_layout(
     let scale = font_scale(size);
     let font = LABEL_FONT * scale;
     let spot = |x, y, anchor| TextSpot { x, y, anchor, font };
-    let at_top = |x, anchor| spot(x, LABEL_INSET, anchor);
+    let at_top = |x, anchor| {
+        let drop = TOP_TO_BASELINE_EM * font;
+        spot(x, LABEL_INSET + drop, anchor)
+    };
     let in_middle = |y: f64| {
-        let rise = MIDDLE_TO_TOP_EM * font;
-        spot(width / 2.0, y + rise, TextAnchor::Middle)
+        let drop = MIDDLE_TO_BASELINE_EM * font;
+        spot(width / 2.0, y + drop, TextAnchor::Middle)
     };
     if !has_icon {
         return LabelLayout {
@@ -412,6 +428,48 @@ pub(crate) fn label_layout(
                 }),
                 text: in_middle(height / 2.0 + drop),
             }
+        }
+    }
+}
+
+impl TextSpot {
+    /// The same place, held by the left end of `label`.
+    fn at_start_of(self, label: &str) -> Self {
+        match self.anchor {
+            TextAnchor::Start => self,
+            TextAnchor::Middle => Self {
+                x: self.x - mono_width(label, self.font) / 2.0,
+                anchor: TextAnchor::Start,
+                ..self
+            },
+        }
+    }
+}
+
+impl LabelLayout {
+    /// The layout `t` of the way from this one to `to`, both for `label`.
+    pub(crate) fn toward(self, to: Self, label: &str, t: f64) -> Self {
+        let between = |from: f64, to: f64| {
+            let way = (to - from) * t;
+            from + way
+        };
+        let (mut a, mut b) = (self.text, to.text);
+        if a.anchor != b.anchor {
+            // This guesses how wide the label is, so only where it has to.
+            (a, b) = (a.at_start_of(label), b.at_start_of(label));
+        }
+        Self {
+            icon: self.icon.zip(to.icon).map(|(from, to)| IconSpot {
+                x: between(from.x, to.x),
+                y: between(from.y, to.y),
+                size: between(from.size, to.size),
+            }),
+            text: TextSpot {
+                x: between(a.x, b.x),
+                y: between(a.y, b.y),
+                anchor: b.anchor,
+                font: between(a.font, b.font),
+            },
         }
     }
 }
@@ -661,6 +719,19 @@ pub(crate) fn line_path(points: &[Point]) -> String {
     rounded_path(points, CORNER_RADIUS)
 }
 
+/// The line that follows the pointer from `from` to `to` while someone draws a
+/// connection, as an SVG path.
+#[must_use]
+pub fn draft_path(from: Point, to: Point) -> String {
+    let route = Route {
+        a: from,
+        b: to,
+        leave: Axis::Horizontal,
+        arrive: Axis::Horizontal,
+    };
+    route.path([End::default(); 2])
+}
+
 /// An open tip that points down to `end`, as an SVG path.
 pub(crate) fn tip(end: &Point) -> String {
     let side = |x: f64| Point {
@@ -691,46 +762,60 @@ fn rounded_path(points: &[Point], radius: f64) -> String {
         }
         corners.push(point);
     }
+    Rounded { corners, radius }.to_string()
+}
 
-    let mut path: Vec<String> = Vec::new();
-    path.extend(corners.first().map(|first| format!("M {first}")));
-    let last_corner = corners.len().saturating_sub(2);
-    for (i, around) in corners.windows(3).enumerate() {
-        let [from, corner, to] = around else { continue };
-        let before = (corner.x - from.x).hypot(corner.y - from.y);
-        let after = (to.x - corner.x).hypot(to.y - corner.y);
-        // Two corners share the piece between them.
-        let first = i == 0;
-        let last = i.saturating_add(1) == last_corner;
-        let r = radius
-            .min(if first { before } else { before / 2.0 })
-            .min(if last { after } else { after / 2.0 });
-        let step = |from: f64, to: f64| {
-            if same(from, to) {
-                0.0
-            } else {
-                r.copysign(to - from)
-            }
+/// A line around `corners`, each of them a right angle.
+struct Rounded {
+    corners: Vec<Point>,
+    radius: f64,
+}
+
+impl fmt::Display for Rounded {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        let Some(first) = self.corners.first() else {
+            return Ok(());
         };
-        let start = Point {
-            x: corner.x - step(from.x, corner.x),
-            y: corner.y - step(from.y, corner.y),
-        };
-        let end = Point {
-            x: corner.x + step(corner.x, to.x),
-            y: corner.y + step(corner.y, to.y),
-        };
-        // `y` points down: a turn to the right is clockwise.
-        let right = (corner.x - from.x) * (to.y - corner.y);
-        let left = (corner.y - from.y) * (to.x - corner.x);
-        let sweep = u8::from(right > left);
-        let radius = Num(r);
-        path.push(format!("L {start} A {radius},{radius} 0 0,{sweep} {end}"));
+        write!(f, "M {first}")?;
+        let last_corner = self.corners.len().saturating_sub(2);
+        for (i, around) in self.corners.windows(3).enumerate() {
+            let [from, corner, to] = around else { continue };
+            let before = (corner.x - from.x).hypot(corner.y - from.y);
+            let after = (to.x - corner.x).hypot(to.y - corner.y);
+            // Two corners share the piece between them.
+            let first = i == 0;
+            let last = i.saturating_add(1) == last_corner;
+            let r = self
+                .radius
+                .min(if first { before } else { before / 2.0 })
+                .min(if last { after } else { after / 2.0 });
+            let step = |from: f64, to: f64| {
+                if same(from, to) {
+                    0.0
+                } else {
+                    r.copysign(to - from)
+                }
+            };
+            let start = Point {
+                x: corner.x - step(from.x, corner.x),
+                y: corner.y - step(from.y, corner.y),
+            };
+            let end = Point {
+                x: corner.x + step(corner.x, to.x),
+                y: corner.y + step(corner.y, to.y),
+            };
+            // `y` points down: a turn to the right is clockwise.
+            let right = (corner.x - from.x) * (to.y - corner.y);
+            let left = (corner.y - from.y) * (to.x - corner.x);
+            let sweep = u8::from(right > left);
+            let radius = Num(r);
+            write!(f, " L {start} A {radius},{radius} 0 0,{sweep} {end}")?;
+        }
+        if let [_, .., last] = self.corners[..] {
+            write!(f, " L {last}")?;
+        }
+        Ok(())
     }
-    if let [_, .., last] = corners[..] {
-        path.push(format!("L {last}"));
-    }
-    path.join(" ")
 }
 
 /// The corners of the arrowhead at `tip` of a line that comes from `from` and
@@ -768,6 +853,10 @@ mod tests {
 
     fn at(x: f64, y: f64) -> Rect {
         Rect { x, y, ..SOURCE }
+    }
+
+    fn xy((x, y): (f64, f64)) -> Point {
+        Point { x, y }
     }
 
     /// A port in the middle of a side.
@@ -835,14 +924,34 @@ mod tests {
         assert_eq!(path, "M 100,30 L 240,30 A 10,10 0 0,1 250,40 L 250,100");
         assert_eq!(name, "175,30", "on the longer piece");
 
-        // From the left side, one turn would lead through the box.
-        let route = Route::between(
-            SOURCE,
-            Some(port(SOURCE, ConnectionSide::Left)),
-            target,
-            Some(port(target, ConnectionSide::Top)),
-        );
-        assert_eq!(route.arrive, Axis::Horizontal);
+        // From the left side, one turn would lead through the box, and to the
+        // top of a box beside it through that one.
+        let beside = at(200.0, 0.0);
+        for (from, target) in [
+            (ConnectionSide::Left, target),
+            (ConnectionSide::Right, beside),
+        ] {
+            let route = Route::between(
+                SOURCE,
+                Some(port(SOURCE, from)),
+                target,
+                Some(port(target, ConnectionSide::Top)),
+            );
+            assert_eq!(route.arrive, Axis::Horizontal);
+        }
+    }
+
+    #[test]
+    fn one_port_decides_how_a_line_runs() {
+        let target = at(200.0, 200.0);
+        let right = port(SOURCE, ConnectionSide::Right);
+        let route = Route::between(SOURCE, Some(right), target, None);
+        assert_eq!([route.leave, route.arrive], [Axis::Horizontal; 2]);
+        assert_eq!([route.a, route.b], [(100.0, 30.0), (200.0, 230.0)].map(xy));
+        let top = port(target, ConnectionSide::Top);
+        let route = Route::between(SOURCE, None, target, Some(top));
+        assert_eq!([route.leave, route.arrive], [Axis::Vertical; 2]);
+        assert_eq!([route.a, route.b], [(50.0, 60.0), (250.0, 200.0)].map(xy));
     }
 
     #[test]
@@ -862,15 +971,16 @@ mod tests {
         );
         assert_eq!(route.arrive, Axis::Horizontal, "the corner is above");
         let low = port_anchor(outer, ConnectionSide::Left, 0.9);
-        let route = Route::between(
-            outer,
-            Some(low),
-            inner,
-            Some(port(inner, ConnectionSide::Bottom)),
-        );
+        let below = port(inner, ConnectionSide::Bottom);
+        let route = Route::between(outer, Some(low), inner, Some(below));
         assert_eq!(
             route.path([End::default(), ARROW]),
             "M 0,270 L 240,270 A 10,10 0 0,0 250,260 L 250,210"
+        );
+        let back = Route::between(inner, Some(below), outer, Some(low));
+        assert_eq!(
+            back.path([End::default(), ARROW]),
+            "M 250,210 L 250,260 A 10,10 0 0,1 240,270 L 0,270"
         );
     }
 
@@ -905,6 +1015,114 @@ mod tests {
             arrow: false,
         };
         assert_eq!(route.name([too_wide, ARROW]).to_string(), "150,30");
+    }
+
+    /// The path from `a` to `b` and the middle of the name on it.
+    fn between(
+        a: (f64, f64),
+        b: (f64, f64),
+        [leave, arrive]: [Axis; 2],
+        ends: [End; 2],
+    ) -> (String, String) {
+        let (a, b) = (xy(a), xy(b));
+        drawn(
+            Route {
+                a,
+                b,
+                leave,
+                arrive,
+            },
+            ends,
+        )
+    }
+
+    fn tag(side: ConnectionSide, width: f64) -> End {
+        End {
+            tag: Some((side, width)),
+            arrow: false,
+        }
+    }
+
+    #[test]
+    fn a_name_is_in_the_middle_of_the_longest_clear_piece() {
+        use Axis::{Horizontal as H, Vertical as V};
+        use ConnectionSide::{Left, Right, Top};
+        let none = End::default();
+        let both = End {
+            arrow: true,
+            ..tag(Left, 40.0)
+        };
+        for (a, b, axes, ends, name) in [
+            // With one turn, the first piece has it if both are as long.
+            ((0.0, 0.0), (100.0, 100.0), [H, V], [none; 2], "50,0"),
+            ((100.0, 0.0), (400.0, 200.0), [V, H], [none; 2], "250,200"),
+            // Tags cover the line where they hang over it.
+            (
+                (0.0, 0.0),
+                (300.0, 0.0),
+                [H; 2],
+                [tag(Right, 50.0), tag(Right, 100.0)],
+                "100,0",
+            ),
+            (
+                (0.0, 0.0),
+                (300.0, 0.0),
+                [H; 2],
+                [tag(Left, 60.0), tag(Right, 40.0)],
+                "160,0",
+            ),
+            (
+                (0.0, 0.0),
+                (0.0, 100.0),
+                [V; 2],
+                [tag(Top, 999.0), none],
+                "0,56.5",
+            ),
+            (
+                (100.0, 0.0),
+                (400.0, 200.0),
+                [V, H],
+                [none, tag(Right, 100.0)],
+                "200,200",
+            ),
+            // So do arrowheads, over a tag or alone.
+            ((300.0, 0.0), (0.0, 0.0), [H; 2], [none, ARROW], "154,0"),
+            ((0.0, 0.0), (300.0, 0.0), [H; 2], [ARROW, none], "154,0"),
+            ((0.0, 0.0), (300.0, 0.0), [H; 2], [ARROW; 2], "150,0"),
+            ((300.0, 0.0), (0.0, 0.0), [H; 2], [none, both], "170,0"),
+            (
+                (100.0, 0.0),
+                (400.0, 200.0),
+                [V, H],
+                [none, ARROW],
+                "246,200",
+            ),
+        ] {
+            assert_eq!(between(a, b, axes, ends).1, name, "{ends:?}");
+        }
+    }
+
+    #[test]
+    fn a_line_turns_where_no_tag_covers_it() {
+        let turns = |ends| between((0.0, 0.0), (300.0, 27.0), [Axis::Horizontal; 2], ends);
+        let expect = |path: &str, name: &str| (path.to_owned(), name.to_owned());
+        assert_eq!(
+            turns([End::default(), ARROW]),
+            expect(
+                "M 0,0 L 140,0 A 10,10 0 0,1 150,10 L 150,17 A 10,10 0 0,0 160,27 L 300,27",
+                "150,13.5"
+            )
+        );
+        assert_eq!(
+            turns([
+                tag(ConnectionSide::Right, 50.0),
+                tag(ConnectionSide::Right, 100.0)
+            ]),
+            expect(
+                "M 0,0 L 90,0 A 10,10 0 0,1 100,10 L 100,17 A 10,10 0 0,0 110,27 L 300,27",
+                "100,13.5"
+            )
+        );
     }
 
     #[test]
@@ -980,23 +1198,89 @@ mod tests {
     fn a_label_goes_where_the_view_says() {
         let place = |align| layout(align, FontSize::Medium, false);
         // The middle of the letters is a little above the middle of the line.
-        assert_eq!(place(TextAlign::Center), "Middle 50,23.172");
-        assert_eq!(place(TextAlign::TopCenter), "Middle 50,8");
-        assert_eq!(place(TextAlign::TopLeft), "Start 8,8");
+        assert_eq!(place(TextAlign::Center), "Middle 50,33.78");
+        assert_eq!(place(TextAlign::TopCenter), "Middle 50,18.608");
+        assert_eq!(place(TextAlign::TopLeft), "Start 8,18.608");
     }
 
     #[test]
     fn an_icon_is_above_a_label_in_the_middle_and_beside_one_at_the_top() {
         let place = |align| layout(align, FontSize::Medium, true);
-        assert_eq!(place(TextAlign::Center), "41,10 18 Middle 50,33.172");
-        assert_eq!(place(TextAlign::TopLeft), "8,8 14 Start 26,8");
+        assert_eq!(place(TextAlign::Center), "41,10 18 Middle 50,43.78");
+        assert_eq!(place(TextAlign::TopLeft), "8,8 14 Start 26,18.608");
         // The row is 31.2 for the label and 18 for the icon with its gap.
-        assert_eq!(place(TextAlign::TopCenter), "25.4,8 14 Start 43.4,8");
+        assert_eq!(place(TextAlign::TopCenter), "25.4,8 14 Start 43.4,18.608");
         // Too wide for the box: it starts at the left.
         assert_eq!(
             layout(TextAlign::TopCenter, FontSize::Xl, true),
-            "8,8 35 Start 53,8"
+            "8,8 35 Start 53,34.52"
         );
+    }
+
+    #[test]
+    fn a_label_moves_from_one_layout_to_another() {
+        let layout =
+            |label, align, size, icon| label_layout(label, align, size, 200.0, 100.0, icon);
+        let medium = |align, icon| layout("name", align, FontSize::Medium, icon);
+        let halfway =
+            medium(TextAlign::Center, true).toward(medium(TextAlign::TopLeft, true), "name", 0.5);
+        let IconSpot { x, y, size } = halfway.icon.unwrap();
+        assert_eq!(
+            [x, y, size].map(|n| Num(n).to_string()),
+            ["49.5", "19", "16"]
+        );
+
+        // It leaves from where it was drawn, and gets where it will be drawn.
+        let ends = [
+            (medium(TextAlign::Center, false), 84.4, 53.78, 13.0),
+            (medium(TextAlign::TopLeft, false), 8.0, 18.608, 13.0),
+            (
+                layout("name", TextAlign::TopCenter, FontSize::Xl, false),
+                61.0,
+                34.52,
+                32.5,
+            ),
+        ];
+        for (from, ..) in ends {
+            for (to, x, y, font) in ends {
+                let there = from.toward(to, "name", 1.0);
+                let back = to.toward(from, "name", 0.0);
+                for LabelLayout { icon, text } in [there, back] {
+                    assert_eq!(icon, None);
+                    let left = text.at_start_of("name").x;
+                    assert!(same(left, x) && same(text.font, font), "{text:?}");
+                    assert!((text.y - y).abs() < 1e-3, "{text:?}");
+                }
+            }
+        }
+        let (from, to) = (ends[1].0, ends[2].0);
+        let quarter = from.toward(to, "name", 0.25).text;
+        assert!(same(quarter.x, 21.25) && same(quarter.font, 17.875));
+    }
+
+    #[test]
+    fn a_label_that_stays_in_the_middle_is_held_there() {
+        // One emoji of three characters: how wide it is depends on the font.
+        let label = "\u{1f469}\u{200d}\u{1f680}";
+        let layout = |align, size, width| label_layout(label, align, size, width, 60.0, false);
+        let small = layout(TextAlign::Center, FontSize::Small, 100.0);
+        let large = layout(TextAlign::TopCenter, FontSize::Xl, 300.0);
+        for (t, middle) in [(0.0, 50.0), (0.5, 100.0), (1.0, 150.0)] {
+            let TextSpot { x, anchor, .. } = small.toward(large, label, t).text;
+            assert_eq!(anchor, TextAnchor::Middle);
+            assert!(same(x, middle), "{x} at {t}");
+        }
+    }
+
+    #[test]
+    fn a_line_follows_the_pointer_around_two_corners() {
+        let draft = |x, y| draft_path(Point { x: 0.0, y: 0.0 }, Point { x, y });
+        assert_eq!(
+            draft(100.0, 50.0),
+            "M 0,0 L 40,0 A 10,10 0 0,1 50,10 L 50,40 A 10,10 0 0,0 60,50 L 100,50"
+        );
+        assert_eq!(draft(-20.0, 0.0), "M 0,0 L -20,0");
+        assert_eq!(draft(0.0, 0.0), "M 0,0 L 0,0");
     }
 
     #[test]
@@ -1005,5 +1289,8 @@ mod tests {
         assert_eq!(spell(1.0), "1");
         assert_eq!(spell(1.0 / 3.0), "0.333");
         assert_eq!(spell(-0.0001), "0");
+        assert_eq!(spell(-1234.5), "-1234.5");
+        assert_eq!(spell(1_000_000.25), "1000000.25");
+        assert_eq!(spell(0.001), "0.001");
     }
 }

@@ -501,7 +501,7 @@ impl Space {
     fn of(edge: &Edge, Pins { a, b }: Pins, middle: Point) -> Self {
         let end = pin_rect(b);
         Self {
-            name: edge.tag_rect(middle),
+            name: edge.tag(middle).rect,
             caption: edge.caption_rect(middle),
             pins: [pin_rect(a), end],
             head: Rect {
@@ -540,7 +540,7 @@ fn caption_parts(placed: &Placed<'_>) -> Vec<CaptionPart> {
         hop.traits.clone()
     };
     parts.extend(hop.warning.clone().map(|warning| CaptionPart {
-        icon: Some("triangle-exclamation-point"),
+        icon: Some("triangle-exclamation-point".to_owned()),
         text: Some(warning),
         tone: Some(Tone::Warning),
         ..CaptionPart::default()
@@ -756,7 +756,7 @@ mod tests {
         let drawing = Drawing::of(&scene);
         let beside = drawing.nodes[1..3].iter().map(|node| {
             let rect = node.node.frame.rect();
-            let [left, right] = [0, 1].map(|port: usize| node.ports[port].rect());
+            let [left, right] = [0, 1].map(|port: usize| node.ports[port].tag.rect);
             assert!((left.y - right.y).abs() < 1e-9);
             [left.x - rect.x, rect.right() - right.right()]
                 .map(|space| (space * 10.0).round() / 10.0)
@@ -855,8 +855,8 @@ mod tests {
             assert!(sheet.width >= room.width && sheet.height >= room.height);
             let Camera { x, y, zoom } = sheet.camera;
             let drawing = Drawing::of(&sheet.scene);
-            let drawn = drawing.edges.iter().find(|drawn| drawn.edge.selected);
-            let name = drawn.unwrap().tag_rect();
+            let mut edges = drawing.edges.iter().flatten();
+            let name = edges.find(|drawn| drawn.edge.selected).unwrap().tag.rect;
             let expected = [name.x - x, name.y - y, name.width, name.height];
             let Rect {
                 x,
@@ -905,7 +905,7 @@ mod tests {
             let scene = photos.scene(0, layers).unwrap();
             let caption = edge(&scene, name).caption.as_ref()?;
             let words = |part: &CaptionPart| {
-                let icon = || part.icon.map(str::to_owned);
+                let icon = || part.icon.clone();
                 part.text.clone().or_else(icon)
             };
             let words: Vec<String> = caption.parts.iter().filter_map(words).collect();
@@ -1133,12 +1133,9 @@ mod tests {
             for node in Drawing::of(&scene).nodes {
                 let rect = node.node.frame.rect();
                 let label = &node.label;
-                let name_end = rect.y + label.text.y + LABEL_FONT;
-                let tags: Vec<Rect> = node
-                    .ports
-                    .iter()
-                    .map(crate::drawing::PortTag::rect)
-                    .collect();
+                let below_baseline = 0.2 * LABEL_FONT;
+                let name_end = rect.y + label.text.y + below_baseline;
+                let tags: Vec<Rect> = node.ports.iter().map(|port| port.tag.rect).collect();
                 for tag in &tags {
                     assert!(
                         tag.x > rect.x - 0.01 && tag.right() < rect.right() + 0.01,

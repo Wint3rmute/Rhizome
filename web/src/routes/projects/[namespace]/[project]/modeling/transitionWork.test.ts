@@ -3,10 +3,10 @@
 // Timing a transition on a shared CI runner is noise, so this test counts
 // work instead. It plays one view switch frame by frame (fixed 16 ms steps)
 // through the real blend engine and renders each frame's DiagramCanvas with
-// Svelte's server renderer, which runs the canvas's per-frame JS (port
-// layout, edge routing, labels) without a browser. V8's precise coverage
-// counts every JS basic block that runs; for the same code and input that
-// number is identical on every run and every machine.
+// Svelte's server renderer, which runs the canvas's per-frame JS without a
+// browser. V8's precise coverage counts every JS basic block that runs; for
+// the same code and input that number is identical on every run and every
+// machine. What Rust does in a frame (where everything goes) is not counted.
 //
 // The count must stay within TOLERANCE of BUDGET. More work fails as a
 // regression. Less work fails too, so an optimization is locked in by
@@ -17,7 +17,7 @@
 // the coverage report. Everything it runs is covered by other tests.
 import inspector from "node:inspector/promises";
 import { render } from "svelte/server";
-import { expect, test } from "vitest";
+import { beforeAll, expect, test } from "vitest";
 import { advance, frameAt } from "./blend";
 import DiagramCanvas from "./DiagramCanvas.svelte";
 import { buildReadOnlyScene } from "./scene";
@@ -26,11 +26,14 @@ import {
   type SceneDraft,
   sceneOf,
 } from "../../../../../testing/sceneOf";
+import { initWasmForTests } from "../../../../../testing/wasmInit";
+
+beforeAll(initWasmForTests);
 
 // The server renderer runs a template's `{const x = $derived(…)}` as a function
 // call, which counts here. In a browser it compiles to the same code as the
 // `{@const x = …}` it replaced, so such a tag costs nothing there.
-const BUDGET = 236_474;
+const BUDGET = 110_983;
 const TOLERANCE = 0.02;
 const FRAME_MS = 16;
 const DURATION_MS = 400;

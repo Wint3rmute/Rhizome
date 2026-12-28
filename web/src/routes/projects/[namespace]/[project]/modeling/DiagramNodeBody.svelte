@@ -1,34 +1,21 @@
 <script lang="ts">
+  import type { LabelLayout } from "rhizome";
   import { fade } from "svelte/transition";
   import {
     selectionMark,
     SELECTION_FRAME_OPACITY,
   } from "./selectionTransition";
-  import { fontLoads } from "../../../../../FontLoadState.svelte";
   import Outline from "./primitives/Outline.svelte";
   // One diagram node's box: its border/fill, the selection outline, and the
   // icon+label block. This is the whole of what the interactive canvas and the
   // static/embed renderers have in common, so it lives here once — callers own
   // the surrounding positioned <g> (transform, event handlers) and any
   // interaction chrome around it (resize/port handles, reparent highlight).
-  //
-  // Icon and label placement comes from geometry.nodeLabelLayout, a pure
-  // function, so the three text alignments can't drift between renderers.
   import Icon from "../../../../../components/Icon.svelte";
   import {
     ICON_STROKE_FINE,
     type ResolvedIcon,
   } from "../../../../../iconHelper";
-  import {
-    blendNodeIcon,
-    labelHangingY,
-    labelLeftX,
-    DEFAULT_FONT_SIZE,
-    nodeFontSizePx,
-    nodeLabelLayout,
-    type FontSize,
-    type TextAlign,
-  } from "./geometry";
   import { borderStyleToSvg, fontStyleToSvg } from "./visuals";
   import { slabOffset } from "./cinematic";
   import {
@@ -36,16 +23,13 @@
     TRANSLUCENT_TRANSITION_MS,
   } from "./translucentNodes";
   import { prefersReducedMotion } from "./blend";
-  import type { LabelTween } from "./scene";
   import { getTransitionMs } from "../../../../../TransitionState.svelte";
 
   let {
     label,
+    layout,
     width,
     height,
-    textAlign = "center",
-    fontSize = undefined,
-    labelTween,
     icon = null,
     color,
     border,
@@ -66,14 +50,10 @@
     translucent = false,
   }: {
     label: string;
+    /** Where the icon and the label go. */
+    layout: LabelLayout;
     width: number;
     height: number;
-    textAlign?: TextAlign;
-    /** Per-view label size; undefined draws the default ("medium"). */
-    fontSize?: FontSize | undefined;
-    /** Set only mid-transition when the alignment changes: the label slides
-     * from the `from` layout to `textAlign`'s, `t` of the way there. */
-    labelTween?: LabelTween | undefined;
     /** Resolved Lucide icon, or null to render the label alone. */
     icon?: ResolvedIcon | null;
     /** Model-level visuals; mapped to SVG presentation values by ./visuals. */
@@ -112,14 +92,6 @@
 
   let borderSvg = $derived(borderStyleToSvg({ color, border }));
   let fontSvg = $derived(fontStyleToSvg(font));
-  // Mid-transition the label grows/shrinks from the size it is leaving.
-  let fontPx = $derived(
-    labelTween
-      ? nodeFontSizePx(labelTween.fromFontSize) +
-          (nodeFontSizePx(fontSize) - nodeFontSizePx(labelTween.fromFontSize)) *
-            labelTween.t
-      : nodeFontSizePx(fontSize),
-  );
   // CanvasNode: a model color is only ever the 1px outline and the icon; an
   // uncolored part has a line-strong outline and an ink icon. Selection
   // never recolours the part: the nested frames (and the editor's handles)
@@ -130,89 +102,6 @@
   // the outer frame trails the inner one slightly. Local transitions, so a
   // diagram that opens with a selection draws its frames at rest.
   let iconColor = $derived(borderSvg.stroke ?? "var(--ink)");
-
-  // The rendered width of the label, measured from the DOM. Only the
-  // top-center layout needs it (to center the icon+label row), and it is
-  // undefined until the first measurement, in which case nodeLabelLayout
-  // falls back to a glyph-count estimate.
-  let labelEl: SVGTextElement | undefined = $state();
-  let measuredLabelWidth: number | undefined = $state();
-
-  $effect(() => {
-    // Re-measure once the web fonts are in (see FontLoadState).
-    fontLoads.listen();
-    void fontLoads.tick;
-    // Re-measure when the text or its font changes; these are the only
-    // inputs that change the rendered glyph advances.
-    void label;
-    void fontSvg.fontWeight;
-    void fontSvg.fontStyle;
-    void fontSvg.textDecoration;
-    void fontPx;
-    if (!labelEl) return;
-    const measured = labelEl.getComputedTextLength();
-    measuredLabelWidth = measured > 0 ? measured : undefined;
-  });
-
-  let resting = $derived(
-    nodeLabelLayout(
-      textAlign,
-      label,
-      width,
-      height,
-      icon !== null,
-      measuredLabelWidth,
-      fontSize,
-    ),
-  );
-  // The layout the label is leaving, only while a transition changes its
-  // alignment or size.
-  let leaving = $derived(
-    !labelTween ||
-      (labelTween.from === textAlign &&
-        (labelTween.fromFontSize ?? DEFAULT_FONT_SIZE) ===
-          (fontSize ?? DEFAULT_FONT_SIZE))
-      ? null
-      : nodeLabelLayout(
-          labelTween.from,
-          label,
-          width,
-          height,
-          icon !== null,
-          measuredLabelWidth,
-          labelTween.fromFontSize,
-        ),
-  );
-  let iconBox = $derived(
-    leaving === null || !labelTween
-      ? resting.icon
-      : blendNodeIcon(leaving, resting, labelTween.t),
-  );
-
-  // Mid-transition the label is drawn at its target placement and slid by a
-  // translate from where the leaving layout drew it. Every label is drawn
-  // with the "hanging" baseline (see labelHangingY), so the start point is
-  // plain arithmetic, computed with the frame itself: the first frame starts
-  // exactly where the previous view drew the label.
-  let slide = $derived.by(() => {
-    if (leaving === null) return undefined;
-    const labelWidth = measuredLabelWidth ?? label.length * 0.6 * fontPx;
-    return {
-      dx:
-        labelLeftX(leaving.text, labelWidth) -
-        labelLeftX(resting.text, labelWidth),
-      dy:
-        labelHangingY(leaving.text, fontPx) -
-        labelHangingY(resting.text, fontPx),
-    };
-  });
-
-  // Mid-transition only the translate moves; t = 1 lands on no translate.
-  let textTransform = $derived(
-    leaving !== null && slide !== undefined && labelTween
-      ? `translate(${String(slide.dx * (1 - labelTween.t))} ${String(slide.dy * (1 - labelTween.t))})`
-      : undefined,
-  );
 </script>
 
 <g data-testid="diagram-node-body">
@@ -268,28 +157,26 @@
     </g>
   {/if}
 
-  {#if icon && iconBox}
+  {#if icon && layout.icon}
     <Icon
       {icon}
-      x={iconBox.x}
-      y={iconBox.y}
-      width={iconBox.size}
-      height={iconBox.size}
+      x={layout.icon.x}
+      y={layout.icon.y}
+      width={layout.icon.size}
+      height={layout.icon.size}
       strokeWidth={ICON_STROKE_FINE}
       style="color: {iconColor}"
     />
   {/if}
 
   <text
-    bind:this={labelEl}
-    x={resting.text.x}
-    y={labelHangingY(resting.text, fontPx)}
-    transform={textTransform}
+    x={layout.text.x}
+    y={layout.text.y}
     fill="var(--ink)"
     font-family="var(--font-mono)"
-    font-size={fontPx}
-    text-anchor={resting.text.anchor}
-    dominant-baseline="hanging"
+    font-size={layout.text.font}
+    text-anchor={layout.text.anchor}
+    text-rendering="geometricPrecision"
     font-weight={fontSvg.fontWeight}
     font-style={fontSvg.fontStyle}
     text-decoration={fontSvg.textDecoration}

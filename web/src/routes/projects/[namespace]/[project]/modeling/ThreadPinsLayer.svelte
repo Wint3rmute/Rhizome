@@ -9,9 +9,8 @@
   import { fade } from "svelte/transition";
   import { getTransitionMs } from "../../../../../TransitionState.svelte";
   import { prefersReducedMotion } from "./blend";
-  import { computeVisibleConnections, connectionLabelPoint } from "./geometry";
-  import { boxesByIndex, layoutScenePorts, type DiagramScene } from "./scene";
-  import { tagWidth } from "./tag";
+  import { drawingOf } from "./drawing";
+  import type { DiagramScene } from "./scene";
   import {
     anchorAt,
     nodeKey,
@@ -71,35 +70,15 @@
     onCommentMenu?: ((event: MouseEvent, hit: PlaceHit) => void) | undefined;
   } = $props();
 
+  /** How far from a connection's line the pointer still means it. */
   const EDGE_REACH = 14;
-  let boxes = $derived(boxesByIndex(scene.nodes));
   let nodeBoxes = $derived(
     new Map(scene.nodes.map((node) => [nodeKey(node.id), node.box] as const)),
   );
-  let ports = $derived(layoutScenePorts(scene.nodes).anchors);
-
-  // Each drawn connection's label point and its two ends, by label: pins
-  // sit on the label point; clicks find the elbow between the ends.
-  let edges = $derived(
-    computeVisibleConnections(
-      scene.edges,
-      (index) => boxes.get(index),
-      (index, label) => ports.get(index)?.get(label),
-    ).map(({ conn, a, b, orientation, endOrientation }) => {
-      const tag = (index: number, label: string | undefined) => {
-        if (label === undefined) return undefined;
-        const port = ports.get(index)?.get(label);
-        return port && { side: port.side, width: tagWidth(label) };
-      };
-      const point = connectionLabelPoint(a, b, orientation, endOrientation, {
-        a: tag(conn.from, conn.fromPort),
-        b: tag(conn.to, conn.toPort),
-      });
-      return { label: conn.label, a, b, point, orientation };
-    }),
-  );
+  let edges = $derived(drawingOf(scene).edges);
+  // Pins sit on the middle of a connection's name.
   let edgePoints = $derived(
-    new Map(edges.map((edge) => [edge.label, edge.point] as const)),
+    new Map(edges.map(({ edge, name }) => [edge.label, name] as const)),
   );
 
   function fadeDuration() {
@@ -133,25 +112,6 @@
       })),
   );
 
-  /** Distance from `p` to the segment `a`–`b`. */
-  function toSegment(
-    p: { x: number; y: number },
-    a: { x: number; y: number },
-    b: { x: number; y: number },
-  ): number {
-    const dx = b.x - a.x;
-    const dy = b.y - a.y;
-    const length = dx * dx + dy * dy;
-    const t =
-      length === 0
-        ? 0
-        : Math.max(
-            0,
-            Math.min(1, ((p.x - a.x) * dx + (p.y - a.y) * dy) / length),
-          );
-    return Math.hypot(p.x - (a.x + t * dx), p.y - (a.y + t * dy));
-  }
-
   function nodeAt(at: { x: number; y: number }): PlaceHit["node"] {
     // Nodes are in paint order: the last one containing the point is the
     // innermost drawn on top.
@@ -165,6 +125,17 @@
     return node ? { key: node.id, box: node.box } : null;
   }
 
+  function edgeAt(at: { x: number; y: number }): string | null {
+    const canvas = document.createElement("canvas").getContext("2d");
+    if (!canvas) return null;
+    canvas.lineWidth = 2 * EDGE_REACH;
+    canvas.lineCap = "round";
+    const hit = edges.find(({ path }) =>
+      canvas.isPointInStroke(new Path2D(path), at.x, at.y),
+    );
+    return hit?.edge.label ?? null;
+  }
+
   // Dragging off a component leaves the pin at the exact drop position,
   // even when a connection passes nearby.
   function dropAnchor(at: { x: number; y: number }) {
@@ -176,29 +147,7 @@
   export function hitAt(at: { x: number; y: number }): PlaceHit {
     const node = nodeAt(at);
     if (node) return { at, node, connection: null };
-    const edge = edges.find(({ a, b, orientation }) => {
-      const knee =
-        orientation === "horizontal" ? { x: b.x, y: a.y } : { x: a.x, y: b.y };
-      const mid = { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 };
-      const kneeA =
-        orientation === "horizontal"
-          ? { x: mid.x, y: a.y }
-          : { x: a.x, y: mid.y };
-      const kneeB =
-        orientation === "horizontal"
-          ? { x: mid.x, y: b.y }
-          : { x: b.x, y: mid.y };
-      return (
-        Math.min(
-          toSegment(at, a, kneeA),
-          toSegment(at, kneeA, kneeB),
-          toSegment(at, kneeB, b),
-          toSegment(at, a, knee),
-          toSegment(at, knee, b),
-        ) <= EDGE_REACH
-      );
-    });
-    return { at, node: null, connection: edge?.label ?? null };
+    return { at, node: null, connection: edgeAt(at) };
   }
 
   // A read-only host has no editor menu. Listen on the owning SVG so ordinary

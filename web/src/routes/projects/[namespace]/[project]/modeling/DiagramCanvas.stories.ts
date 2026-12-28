@@ -2,21 +2,13 @@ import type { Meta, StoryObj } from "@storybook/svelte";
 import { expect, waitFor } from "storybook/test";
 import { sceneOf } from "../../../../../testing/sceneOf";
 import DiagramCanvasHost from "./DiagramCanvasHost.svelte";
-import {
-  computeDirectionalHandles,
-  computePortPositions,
-  computeResizeHandles,
-  computeVisibleConnections,
-  elbowPath,
-  nodeFontSizePx,
-  nodeLabelLayout,
-} from "./geometry";
+import { computeDirectionalHandles, computeResizeHandles } from "./geometry";
 import { buildReadOnlyScene, type DiagramScene } from "./scene";
 
 // Contract for the shared canvas: editor chrome (handles, marquee, rubber-band,
 // selected edge) and the read-only link DOM. Asserted in the play function
 // rather than a screenshot — the rubber-band pulses, and the interesting
-// question is whether the path `d` is the same elbow the geometry module emits.
+// question is whether everything is drawn where the drawing puts it.
 const meta = {
   title: "Diagrams/DiagramCanvas",
   component: DiagramCanvasHost,
@@ -55,6 +47,7 @@ const editorScene: DiagramScene = {
   edges: [
     {
       id: "wire:0:1",
+      connection: 0,
       label: "wire",
       from: 0,
       to: 1,
@@ -76,24 +69,13 @@ const editorScene: DiagramScene = {
   ],
   overlays: [
     { type: "marquee", box: { x: 5, y: 5, width: 40, height: 20 } },
-    {
-      type: "rubber-band",
-      from: { x: 0, y: 0 },
-      to: { x: 50, y: 10 },
-      orientation: "horizontal",
-    },
+    { type: "rubber-band", from: { x: 0, y: 0 }, to: { x: 50, y: 10 } },
   ],
 };
 
 export const EditorChrome: Story = {
   args: { scene: editorScene, onPortPointerDown: () => {} },
   play: async ({ canvasElement }) => {
-    const visible = computeVisibleConnections(
-      editorScene.edges,
-      (index) => editorScene.nodes.find((node) => node.index === index)?.box,
-    );
-    const edge = visible[0];
-    if (!edge) throw new Error("expected a visible edge");
     // The arrowhead is a polygon in the edge group, not an SVG marker, so it
     // fades with the line. The selected edge is the primary stroke.
     const selectedEdge = canvasElement.querySelector(
@@ -102,9 +84,7 @@ export const EditorChrome: Story = {
     const selectedPath = selectedEdge?.querySelector(".diagram-edge-line");
     if (!selectedPath) throw new Error("expected the edge's line");
     await expect(getComputedStyle(selectedPath).strokeWidth).toBe("1.5px");
-    await expect(selectedPath.getAttribute("d")).toBe(
-      elbowPath(edge.a.x, edge.a.y, edge.b.x, edge.b.y, edge.orientation),
-    );
+    await expect(selectedPath.getAttribute("d")).toBe("M 100,30 L 200,30");
     await expect(
       selectedEdge?.querySelector("polygon")?.getAttribute("fill"),
     ).toBe("var(--accent)");
@@ -113,7 +93,7 @@ export const EditorChrome: Story = {
       "[data-testid='diagram-rubber-band']",
     );
     await expect(rubber?.getAttribute("d")).toBe(
-      elbowPath(0, 0, 50, 10, "horizontal"),
+      "M 0,0 L 20,0 A 5,5 0 0,1 25,5 L 25,5 A 5,5 0 0,0 30,10 L 50,10",
     );
     await expect(rubber?.getAttribute("marker-end")).toBe("url(#arrow)");
 
@@ -126,16 +106,9 @@ export const EditorChrome: Story = {
       "[data-testid='diagram-port']",
     );
     await expect(ports.length).toBe(1);
-    const expectedPort = computePortPositions(100, 60, [
-      {
-        label: "out",
-        role: "provider",
-      },
-    ])[0];
-    if (!expectedPort) throw new Error("expected a port position");
-    await expect(ports[0]?.getAttribute("transform")).toBe(
-      `translate(${String(expectedPort.x)}, ${String(expectedPort.y)})`,
-    );
+    const dot = ports[0]?.querySelector("circle");
+    await expect(dot?.getAttribute("cx")).toBe("100");
+    await expect(dot?.getAttribute("cy")).toBe("30");
     await expect(ports[0]?.querySelector("title")?.textContent).toBe(
       "out (provider, untyped) — drag to move, Alt+drag to connect",
     );
@@ -210,6 +183,7 @@ const kneeScene = (toSpot: {
   edges: [
     {
       id: "wire:0:1",
+      connection: 0,
       label: "wire",
       from: 0,
       to: 1,
@@ -231,7 +205,7 @@ export const SingleKnee: Story = {
     const edge = canvasElement.querySelector("[data-testid='diagram-edge']");
     const path = edge?.querySelector("path:not([stroke='transparent'])");
     await expect(path?.getAttribute("d")).toBe(
-      elbowPath(100, 30, 250, 200, "horizontal", 10, "vertical"),
+      "M 100,30 L 240,30 A 10,10 0 0,1 250,40 L 250,200",
     );
     // Arrowhead arrives pointing down into the top-edge dot.
     await expect(edge?.querySelector("polygon")?.getAttribute("points")).toBe(
@@ -247,7 +221,7 @@ export const DoubleKnee: Story = {
     const edge = canvasElement.querySelector("[data-testid='diagram-edge']");
     const path = edge?.querySelector("path:not([stroke='transparent'])");
     await expect(path?.getAttribute("d")).toBe(
-      elbowPath(100, 30, 200, 245, "horizontal", 10, "horizontal"),
+      "M 100,30 L 140,30 A 10,10 0 0,1 150,40 L 150,235 A 10,10 0 0,0 160,245 L 200,245",
     );
     // Arrowhead arrives pointing right into the left-edge dot.
     await expect(edge?.querySelector("polygon")?.getAttribute("points")).toBe(
@@ -328,6 +302,7 @@ const dotScene = (opts: {
   edges: [
     {
       id: "wire:0:1",
+      connection: 0,
       label: "wire",
       from: 0,
       to: 1,
@@ -447,6 +422,7 @@ const portFadeScene: DiagramScene = {
   edges: [
     {
       id: "old:0:1",
+      connection: 0,
       label: "old",
       from: 0,
       to: 1,
@@ -457,6 +433,7 @@ const portFadeScene: DiagramScene = {
     },
     {
       id: "kept:0:1",
+      connection: 0,
       label: "kept",
       from: 0,
       to: 1,
@@ -466,6 +443,7 @@ const portFadeScene: DiagramScene = {
     },
     {
       id: "new:0:1",
+      connection: 0,
       label: "new",
       from: 0,
       to: 1,
@@ -524,16 +502,11 @@ export const LabelSlidesBetweenAlignments: Story = {
       "[data-testid=diagram-node] text",
     );
     if (!text) throw new Error("node label not rendered");
-    // Drawn in the target's anchor/baseline the whole way, so it stays put
-    // when the resting scene takes over at t = 1...
+    // Halfway from the start of the centred label, which is 132.6 wide, at
+    // (33.7, 53.78), to the corner at (8, 18.608).
     await expect(text.getAttribute("text-anchor")).toBe("start");
-    await expect(text.getAttribute("dominant-baseline")).toBe("hanging");
-    await expect(text.getAttribute("x")).toBe("8");
-    await expect(text.getAttribute("y")).toBe("8");
-    // ...and translated down/right, halfway back towards the centre.
-    const slide = text.transform.baseVal.consolidate()?.matrix;
-    await expect(slide?.e ?? 0).toBeGreaterThan(0);
-    await expect(slide?.f ?? 0).toBeGreaterThan(0);
+    await expect(Number(text.getAttribute("x"))).toBeCloseTo(20.85, 3);
+    await expect(Number(text.getAttribute("y"))).toBeCloseTo(36.194, 3);
   },
 };
 
@@ -631,15 +604,13 @@ export const LabelGrowsBetweenFontSizes: Story = {
     );
     if (!text) throw new Error("node label not rendered");
     await expect(Number(text.getAttribute("font-size"))).toBeCloseTo(
-      (nodeFontSizePx("small") + nodeFontSizePx("xl")) / 2,
+      (11.05 + 32.5) / 2,
       5,
     );
     // The icon is halfway between its small and xl sizes too.
     const glyph = canvasElement.querySelector("[data-testid=diagram-node] svg");
-    const small = nodeLabelLayout("center", "", 360, 140, true, 0, "small");
-    const xl = nodeLabelLayout("center", "", 360, 140, true, 0, "xl");
     await expect(Number(glyph?.getAttribute("width"))).toBeCloseTo(
-      ((small.icon?.size ?? 0) + (xl.icon?.size ?? 0)) / 2,
+      (15.3 + 45) / 2,
       5,
     );
   },

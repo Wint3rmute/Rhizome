@@ -1,15 +1,11 @@
 //! A drawing as an SVG document.
 
 use crate::PictureError;
-use crate::drawing::{Drawing, DrawnEdge, DrawnLine, DrawnNode, DrawnNote};
-use crate::geometry::{Num, Point, Rect, TextAnchor, count};
+use crate::drawing::{Drawing, DrawnCaption, DrawnEdge, DrawnLine, DrawnNode, DrawnNote, DrawnTag};
+use crate::geometry::{IconSpot, Num, Point, Rect, TextAnchor};
 use crate::icons;
-use crate::notes::{Mark, NOTE_INDENT, NOTE_LINE, NoteLine, Run};
+use crate::notes::{Mark, NoteLine, Run};
 use crate::scene::{Caption, Edge, LineKind, Status, Tone};
-use crate::tag::{
-    CAPTION_GAP, CAPTION_HEIGHT, TAG_FONT, TAG_HEIGHT, TAG_ICON, TAG_ICON_GAP, TAG_PADDING,
-    words_width,
-};
 use crate::text::{Face, Fonts, Glyph, Line, Piece, Stroke};
 use crate::theme::{Palette, Theme};
 use harfrust::GlyphId;
@@ -23,12 +19,6 @@ const MARGIN: f64 = 40.0;
 const GRID_STEP: f64 = 10.0;
 /// Farthest from the middle of the canvas that a picture reaches.
 const FARTHEST: f64 = 1e6;
-/// Baseline of the text in a name tag, from the tag's top.
-const TAG_BASELINE: f64 = 10.0;
-/// The same in a caption.
-const CAPTION_BASELINE: f64 = 8.0;
-/// Ground on both sides of a caption.
-const CAPTION_PADDING: f64 = 2.0;
 /// Width of a line that stands out. Others are 1 wide.
 const EMPHASIS: f64 = 1.5;
 /// Widths of the lines of an icon, as if it were 24 wide: of the ones that a
@@ -36,17 +26,12 @@ const EMPHASIS: f64 = 1.5;
 const ICON_LINE: f64 = 1.5;
 const CAPTION_ICON_LINE: f64 = 2.0;
 const TAG_ICON_LINE: f64 = 2.5;
-/// Font size of a note at scale 1.
-const NOTE_FONT: f64 = 12.0;
 /// How far the font of code reaches above the baseline, and in all. Inter
 /// reaches less far.
 const ASCENT_EM: f64 = 1.02;
 const HEIGHT_EM: f64 = 1.32;
 /// How far slanted letters reach beyond the ends of their text, at most.
 const LEAN_EM: f64 = 0.26;
-/// From the top of a label, as [`crate::geometry`] places it, down to the
-/// baseline. Browsers take 80% of the ascent.
-const TOP_TO_BASELINE_EM: f64 = 0.8 * ASCENT_EM;
 
 /// How a picture looks.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -121,20 +106,20 @@ impl Picture {
         for line in &drawing.lines {
             canvas.line(line);
         }
-        for edge in &drawing.edges {
+        for edge in drawing.edges.iter().flatten() {
             canvas.titled(edge.edge.title.as_deref(), |canvas| canvas.edge(edge))?;
         }
-        canvas.pins(&drawing.edges);
+        canvas.pins(drawing.edges.iter().flatten());
         for node in &drawing.nodes {
             let outline = canvas.outline(node);
             for port in &node.ports {
-                canvas.tag(port.label, None, port.rect(), outline)?;
+                canvas.tag(&port.port.label, None, &port.tag, outline)?;
             }
         }
         for note in &drawing.notes {
             canvas.note(note)?;
         }
-        canvas.finish(title, drawing.bounds, look)
+        canvas.finish(title, drawing.bounds(), look)
     }
 }
 
@@ -173,12 +158,13 @@ impl Canvas {
         self.rect(frame, self.colors.ground, &outline);
         if let (Some(spot), Some(icon)) = (label.icon, &node.icon) {
             let color = self.colors.model(node.color.as_deref());
-            let at = Point {
+            let spot = IconSpot {
                 x: frame.x + spot.x,
                 y: frame.y + spot.y,
+                ..spot
             };
             let color = color.unwrap_or(self.colors.text);
-            self.icon(icon, at, spot.size, color, ICON_LINE);
+            self.icon(icon, spot, color, ICON_LINE);
         }
 
         let font = node.font.as_deref();
@@ -196,10 +182,9 @@ impl Canvas {
             TextAnchor::Start => 0.0,
             TextAnchor::Middle => line.width * style.size / 2.0,
         };
-        let baseline = TOP_TO_BASELINE_EM * style.size;
         let at = Point {
             x: frame.x + label.text.x - before,
-            y: frame.y + label.text.y + baseline,
+            y: frame.y + label.text.y,
         };
         self.text(&name, &line, at, style);
         Ok(())
@@ -256,17 +241,16 @@ impl Canvas {
             self.body
                 .push(format!(r#"<polygon points="{head}" fill="{color}"/>"#));
         }
-        if let (Some(caption), Some(rect)) = (&edge.caption, drawn.caption_rect()) {
-            self.caption(caption, rect)?;
+        if let (Some(caption), Some(drawn)) = (&edge.caption, &drawn.caption) {
+            self.caption(caption, drawn)?;
         }
-        self.tag(&edge.label, edge.status, drawn.tag_rect(), color)
+        self.tag(&edge.label, edge.status, &drawn.tag, color)
     }
 
     /// The ends of the connections in open space. Two in a row share the one
     /// between them, so what stands out is drawn over what does not.
-    fn pins(&mut self, edges: &[DrawnEdge<'_>]) {
+    fn pins<'a>(&mut self, edges: impl Iterator<Item = &'a DrawnEdge<'a>>) {
         let mut edges: Vec<_> = edges
-            .iter()
             .filter_map(|drawn| Some((drawn.edge, drawn.pins()?)))
             .collect();
         edges.sort_by_key(|(edge, _)| match (edge.selected, edge.tone) {
@@ -288,30 +272,18 @@ impl Canvas {
     }
 
     /// Icons and words, on a strip that covers the grid.
-    fn caption(&mut self, caption: &Caption, rect: Rect) -> Result<(), PictureError> {
-        let strip = Rect {
-            x: rect.x - CAPTION_PADDING,
-            width: CAPTION_PADDING + rect.width + CAPTION_PADDING,
-            ..rect
-        };
-        self.rect(strip, self.colors.ground, "");
-        let mut x = rect.x;
-        for part in &caption.parts {
+    fn caption(&mut self, caption: &Caption, drawn: &DrawnCaption) -> Result<(), PictureError> {
+        let DrawnCaption { strip, parts, font } = drawn;
+        self.rect(*strip, self.colors.ground, "");
+        for (part, drawn) in caption.parts.iter().zip(parts) {
             let color = part.tone.map_or(self.colors.muted, |tone| self.tone(tone));
-            if let Some(icon) = part.icon {
-                let at = Point { x, y: rect.y };
-                self.icon(icon, at, CAPTION_HEIGHT, color, CAPTION_ICON_LINE);
-                x += CAPTION_HEIGHT + CAPTION_GAP;
+            if let (Some(icon), Some(spot)) = (&part.icon, drawn.icon) {
+                self.icon(icon, spot, color, CAPTION_ICON_LINE);
             }
-            if let (Some(text), Some(width)) = (&part.text, words_width(part)) {
-                let at = Point {
-                    x,
-                    y: rect.y + CAPTION_BASELINE,
-                };
-                let text = tidy(text);
-                let line = self.fonts.set(&text, Face::new(part.mono, false))?;
-                self.text(&text, &line, at, Style::plain(TAG_FONT, color));
-                x += width + CAPTION_GAP;
+            if let (Some(words), Some(at)) = (&part.text, drawn.words) {
+                let words = tidy(words);
+                let line = self.fonts.set(&words, Face::new(part.mono, false))?;
+                self.text(&words, &line, at, Style::plain(*font, color));
             }
         }
         Ok(())
@@ -321,39 +293,34 @@ impl Canvas {
         &mut self,
         name: &str,
         status: Option<Status>,
-        rect: Rect,
+        drawn: &DrawnTag,
         outline: &str,
     ) -> Result<(), PictureError> {
         let (fill, icon) = match status {
-            None => (self.colors.tag, None),
-            Some(Status::Incomplete) => (self.colors.tag, Some("circle-dashed")),
-            Some(Status::Blocker) => (self.colors.blocker, Some("triangle-exclamation-point")),
+            Some(Status::Blocker) => (self.colors.blocker, "triangle-exclamation-point"),
+            Some(Status::Incomplete) | None => (self.colors.tag, "circle-dashed"),
         };
-        self.rect(rect, fill, &format!(r#" stroke="{outline}""#));
-        let mut x = rect.x + TAG_PADDING;
-        if let Some(icon) = icon {
-            let at = Point {
-                x,
-                y: rect.y + (TAG_HEIGHT - TAG_ICON) / 2.0,
-            };
-            self.icon(icon, at, TAG_ICON, self.colors.warning, TAG_ICON_LINE);
-            x += TAG_ICON + TAG_ICON_GAP;
+        self.rect(drawn.rect, fill, &format!(r#" stroke="{outline}""#));
+        if let Some(spot) = drawn.icon {
+            self.icon(icon, spot, self.colors.warning, TAG_ICON_LINE);
         }
         let name = tidy(name);
         let line = self.fonts.set(&name, Face::Mono)?;
+        let half = line.width * drawn.font / 2.0;
         let at = Point {
-            x,
-            y: rect.y + TAG_BASELINE,
+            x: drawn.text.x - half,
+            y: drawn.text.y,
         };
-        self.text(&name, &line, at, Style::plain(TAG_FONT, self.colors.text));
+        let style = Style::plain(drawn.font, self.colors.text);
+        self.text(&name, &line, at, style);
         Ok(())
     }
 
     fn note(&mut self, drawn: &DrawnNote<'_>) -> Result<(), PictureError> {
         let note = drawn.note;
-        for (i, line) in drawn.lines.iter().enumerate() {
-            let right = count(line.indent) * NOTE_INDENT * note.scale;
-            let down = count(i) * NOTE_LINE * note.scale;
+        for line in &drawn.lines {
+            let right = line.start.x * note.scale;
+            let down = line.start.y * note.scale;
             let start = Point {
                 x: note.x + right,
                 y: note.y + down,
@@ -364,7 +331,7 @@ impl Canvas {
     }
 
     fn note_line(&mut self, line: &NoteLine, start: Point, scale: f64) -> Result<(), PictureError> {
-        let size = NOTE_FONT * line.size * scale;
+        let size = line.font * scale;
         let mut at = start;
         let mut after_space = true;
         let mut texts = Vec::with_capacity(line.runs.len());
@@ -435,8 +402,9 @@ impl Canvas {
         self.body.extend(rect_element(rect, fill, more));
     }
 
-    fn icon(&mut self, name: &str, at: Point, size: f64, color: &str, line: f64) {
-        let place = translate(at);
+    fn icon(&mut self, name: &str, spot: IconSpot, color: &str, line: f64) {
+        let IconSpot { x, y, size } = spot;
+        let place = translate(Point { x, y });
         let scale = Factor(size / 24.0);
         let elements = icons::elements(name);
         self.body.push(format!(
@@ -920,8 +888,8 @@ mod tests {
 
     #[test]
     fn a_caption_has_icons_and_words() {
-        let part = |icon, text: Option<&str>, mono, tone| CaptionPart {
-            icon,
+        let part = |icon: Option<&str>, text: Option<&str>, mono, tone| CaptionPart {
+            icon: icon.map(str::to_owned),
             spoken: None,
             text: text.map(str::to_owned),
             mono,

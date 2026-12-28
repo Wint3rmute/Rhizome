@@ -2,58 +2,78 @@
 
 use crate::geometry::{
     Anchor, End, LabelLayout, Point, Rect, Route, label_layout, line_path, pin_rect, port_anchor,
-    spread_anchor, tag_rect, tip,
+    spread_anchor, tip,
 };
 use crate::notes::{self, NoteLine};
-use crate::scene::{Edge, Line, LineKind, Node, Note, Pins, Port, Role, Scene};
+use crate::scene::{Edge, LabelTween, Line, LineKind, Node, Note, Pins, Port, Role, Scene};
 use crate::tag::tag_width;
+pub use crate::tag::{DrawnCaption, DrawnCaptionPart, DrawnTag};
 use rhizome_core::ConnectionSide;
 use serde::Serialize;
-use std::collections::{HashMap, HashSet};
+use std::collections::HashMap;
 
 /// A scene with every part of it placed. Boxes come first, then lines,
 /// connections, the name tags of ports and notes, each drawn over what comes
 /// before it.
 #[derive(Debug, Serialize)]
+#[cfg_attr(feature = "typescript", derive(tsify::Tsify))]
 pub struct Drawing<'a> {
-    /// The boxes.
+    /// The boxes, as in [`Scene::nodes`].
+    #[cfg_attr(feature = "typescript", tsify(type = "DrawnNode[]"))]
     pub nodes: Vec<DrawnNode<'a>>,
-    /// The lines that are no connections.
+    /// The lines that are no connections, as in [`Scene::lines`].
+    #[cfg_attr(feature = "typescript", tsify(type = "DrawnLine[]"))]
     pub lines: Vec<DrawnLine<'a>>,
-    /// The connections whose two boxes are in the scene.
-    pub edges: Vec<DrawnEdge<'a>>,
-    /// The notes.
+    /// The connections, as in [`Scene::edges`]. One of them is `None` when a box
+    /// at its ends is missing.
+    #[cfg_attr(feature = "typescript", tsify(type = "(DrawnEdge | null)[]"))]
+    pub edges: Vec<Option<DrawnEdge<'a>>>,
+    /// The notes, for a picture. The web app reads a note with
+    /// [`notes::lines`] when its text changes, and not whenever something
+    /// moves.
+    #[serde(skip)]
     pub notes: Vec<DrawnNote<'a>>,
-    /// The area that all of this covers, or `None` if there is nothing.
-    pub bounds: Option<Rect>,
 }
 
 /// A box with its label and the ports on its outline.
 #[derive(Debug, Serialize)]
+#[cfg_attr(feature = "typescript", derive(tsify::Tsify))]
 pub struct DrawnNode<'a> {
     /// What is drawn.
     #[serde(skip)]
     pub node: &'a Node,
     /// The icon and the label, from the top left of the box.
     pub label: LabelLayout,
-    /// The name tags of the ports that show: those that a connection uses, and
-    /// those that the view always shows.
-    pub ports: Vec<PortTag<'a>>,
+    /// The ports that show: those that a connection uses, and those that the
+    /// view always shows.
+    #[cfg_attr(feature = "typescript", tsify(type = "DrawnPort[]"))]
+    pub ports: Vec<DrawnPort<'a>>,
 }
 
-/// The name tag of a port, which hangs into the box from its outline.
-#[derive(Clone, Copy, Debug, PartialEq, Serialize)]
-pub struct PortTag<'a> {
-    /// The port's name.
-    pub label: &'a str,
-    /// Where the port is.
+/// A port on the outline of a box, with its name tag.
+#[derive(Clone, Debug, PartialEq, Serialize)]
+#[cfg_attr(feature = "typescript", derive(tsify::Tsify))]
+pub struct DrawnPort<'a> {
+    /// What is drawn.
+    #[serde(skip)]
+    pub port: &'a Port,
+    /// Its place in [`Node::ports`].
+    pub index: usize,
+    /// Where it is.
+    #[cfg_attr(feature = "typescript", tsify(type = "ScenePoint"))]
     pub at: Point,
     /// The side of the box it is on.
+    #[cfg_attr(feature = "typescript", tsify(type = "ConnectionSide"))]
     pub side: ConnectionSide,
+    /// The name, which hangs into the box.
+    pub tag: DrawnTag,
+    /// The connections that use it, as places in [`Scene::edges`].
+    pub edges: Vec<usize>,
 }
 
 /// A line that is no connection.
 #[derive(Debug, Serialize)]
+#[cfg_attr(feature = "typescript", derive(tsify::Tsify))]
 pub struct DrawnLine<'a> {
     /// What is drawn.
     #[serde(skip)]
@@ -61,11 +81,14 @@ pub struct DrawnLine<'a> {
     /// The line, as an SVG path.
     pub path: String,
     /// The open tip at its end, as an SVG path.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "typescript", tsify(optional))]
     pub tip: Option<String>,
 }
 
 /// A connection.
 #[derive(Debug, Serialize)]
+#[cfg_attr(feature = "typescript", derive(tsify::Tsify))]
 pub struct DrawnEdge<'a> {
     /// What is drawn.
     #[serde(skip)]
@@ -75,14 +98,20 @@ pub struct DrawnEdge<'a> {
     /// The corners of each arrowhead, as SVG points.
     pub heads: Vec<String>,
     /// The middle of its name tag.
+    #[cfg_attr(feature = "typescript", tsify(type = "ScenePoint"))]
     pub name: Point,
+    /// The name.
+    pub tag: DrawnTag,
+    /// The caption under the name.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "typescript", tsify(optional))]
+    pub caption: Option<DrawnCaption>,
 }
 
 /// A note.
-#[derive(Debug, Serialize)]
+#[derive(Debug)]
 pub struct DrawnNote<'a> {
     /// What is drawn.
-    #[serde(skip)]
     pub note: &'a Note,
     /// Its text.
     pub lines: Vec<NoteLine>,
@@ -90,27 +119,17 @@ pub struct DrawnNote<'a> {
     pub bounds: Rect,
 }
 
-impl PortTag<'_> {
-    /// The tag's box.
-    #[must_use]
-    pub fn rect(&self) -> Rect {
-        tag_rect(self.at, Some(self.side), tag_width(self.label))
-    }
+/// A port with its place in [`Node::ports`] and on the outline.
+type PlacedPort<'a> = (usize, &'a Port, Anchor);
+
+/// What a connection finds where it ends: a box and its ports.
+#[derive(Clone, Copy)]
+struct Target<'a> {
+    rect: Rect,
+    ports: &'a [PlacedPort<'a>],
 }
 
 impl DrawnEdge<'_> {
-    /// The box of the name tag.
-    #[must_use]
-    pub fn tag_rect(&self) -> Rect {
-        self.edge.tag_rect(self.name)
-    }
-
-    /// The area of the caption under the name.
-    #[must_use]
-    pub fn caption_rect(&self) -> Option<Rect> {
-        self.edge.caption_rect(self.name)
-    }
-
     /// The squares at the ends of a connection in open space.
     #[must_use]
     pub fn pins(&self) -> Option<[Rect; 2]> {
@@ -123,90 +142,70 @@ impl<'a> Drawing<'a> {
     /// Places everything in `scene`.
     #[must_use]
     pub fn of(scene: &'a Scene) -> Self {
-        let boxes: HashMap<usize, Rect> = scene
-            .nodes
-            .iter()
-            .map(|node| (node.index, node.frame.rect()))
-            .collect();
-        let ports: Vec<_> = scene.nodes.iter().map(place_ports).collect();
-        let anchors: HashMap<(usize, &str), Anchor> = scene
-            .nodes
-            .iter()
-            .zip(&ports)
-            .flat_map(|(node, ports)| {
-                ports
-                    .iter()
-                    .map(|(port, anchor)| ((node.index, port.label.as_str()), *anchor))
-            })
-            .collect();
-
-        let edges: Vec<DrawnEdge<'a>> = scene
+        let ports: Vec<Vec<PlacedPort<'a>>> = scene.nodes.iter().map(place_ports).collect();
+        // While a diagram turns into another one, two boxes can have the same
+        // index. The last one counts, but its ports only if it has any.
+        let mut targets: HashMap<usize, Target<'_>> = HashMap::with_capacity(scene.nodes.len());
+        for (node, ports) in scene.nodes.iter().zip(&ports) {
+            let rect = node.frame.rect();
+            let target = targets.entry(node.index).or_insert(Target { rect, ports });
+            target.rect = rect;
+            if !ports.is_empty() {
+                target.ports = ports;
+            }
+        }
+        let edges: Vec<Option<DrawnEdge<'a>>> = scene
             .edges
             .iter()
-            .filter_map(|edge| draw_edge(edge, &boxes, &anchors))
+            .map(|edge| draw_edge(edge, &targets))
             .collect();
-        let used: HashSet<(usize, &str)> = edges
-            .iter()
-            .flat_map(|DrawnEdge { edge, .. }| {
-                [
-                    (edge.from, edge.from_port.as_deref()),
-                    (edge.to, edge.to_port.as_deref()),
-                ]
-            })
-            .filter_map(|(node, port)| Some((node, port?)))
-            .collect();
-        let nodes: Vec<DrawnNode<'a>> = scene
+
+        // The ports in use, by box: the port's name and the connection.
+        let mut used: Vec<(usize, usize, &str)> = Vec::new();
+        for (i, drawn) in edges.iter().enumerate() {
+            let Some(DrawnEdge { edge, .. }) = drawn else {
+                continue;
+            };
+            for (node, port) in [(edge.from, &edge.from_port), (edge.to, &edge.to_port)] {
+                used.extend(port.as_deref().map(|port| (node, i, port)));
+            }
+        }
+        used.sort_unstable();
+        let nodes = scene
             .nodes
             .iter()
             .zip(ports)
             .map(|(node, ports)| DrawnNode {
                 node,
-                label: label_layout(
-                    &node.label,
-                    node.frame.text_align,
-                    node.frame.font_size.unwrap_or_default(),
-                    node.frame.width,
-                    node.frame.height,
-                    node.icon.is_some(),
-                ),
-                ports: ports
-                    .into_iter()
-                    .filter(|(port, _)| {
-                        port.visible || used.contains(&(node.index, port.label.as_str()))
-                    })
-                    .map(|(port, Anchor { at, side })| PortTag {
-                        label: &port.label,
-                        at,
-                        side,
-                    })
-                    .collect(),
+                label: place_label(node),
+                ports: ports_that_show(node, ports, &used),
             })
             .collect();
-        let lines: Vec<_> = scene.lines.iter().map(draw_line).collect();
-        let texts: Vec<_> = scene.notes.iter().map(draw_note).collect();
-
-        let bounds = nodes
-            .iter()
-            .map(|node| node.node.frame.rect())
-            .chain(
-                nodes
-                    .iter()
-                    .flat_map(|node| node.ports.iter().map(PortTag::rect)),
-            )
-            .chain(scene.lines.iter().flat_map(|line| &line.points).map(point))
-            .chain(edges.iter().flat_map(|edge| {
-                let pins = edge.pins().into_iter().flatten();
-                pins.chain(edge.caption_rect()).chain([edge.tag_rect()])
-            }))
-            .chain(texts.iter().map(|note| note.bounds))
-            .reduce(Rect::union);
         Self {
             nodes,
-            lines,
+            lines: scene.lines.iter().map(draw_line).collect(),
             edges,
-            notes: texts,
-            bounds,
+            notes: scene.notes.iter().map(draw_note).collect(),
         }
+    }
+
+    /// The area that all of this covers, or `None` if there is nothing.
+    #[must_use]
+    pub fn bounds(&self) -> Option<Rect> {
+        let boxes = self.nodes.iter().map(|node| node.node.frame.rect());
+        let ports = self.nodes.iter().flat_map(|node| &node.ports);
+        let points = self.lines.iter().flat_map(|line| &line.line.points);
+        let edges = self.edges.iter().flatten().flat_map(|edge| {
+            let caption = edge.caption.as_ref().map(|caption| caption.strip);
+            let pins = edge.pins().into_iter().flatten();
+            pins.chain(caption).chain([edge.tag.rect])
+        });
+        boxes
+            .chain(ports.map(|port| port.tag.rect))
+            .chain(points.map(point))
+            .chain(edges)
+            .chain(self.notes.iter().map(|note| note.bounds))
+            .reduce(Rect::union)
     }
 }
 
@@ -238,58 +237,104 @@ fn draw_note(note: &Note) -> DrawnNote<'_> {
     }
 }
 
+/// Places the icon and the label of a box, also on the way from where they
+/// were.
+fn place_label(node: &Node) -> LabelLayout {
+    let (frame, has_icon) = (node.frame, node.icon.is_some());
+    let layout = |align, size: Option<_>| {
+        let size = size.unwrap_or_default();
+        label_layout(
+            &node.label,
+            align,
+            size,
+            frame.width,
+            frame.height,
+            has_icon,
+        )
+    };
+    let to = layout(frame.text_align, frame.font_size);
+    node.label_tween.map_or(to, |tween| {
+        let LabelTween {
+            from,
+            from_font_size,
+            t,
+        } = tween;
+        layout(from, from_font_size).toward(to, &node.label, t)
+    })
+}
+
 /// The ports of a box with their places on its outline: those that the view
 /// has moved, then the others by role.
-fn place_ports(node: &Node) -> Vec<(&Port, Anchor)> {
+fn place_ports(node: &Node) -> Vec<PlacedPort<'_>> {
     let rect = node.frame.rect();
-    let moved = node.ports.iter().filter_map(|port| {
+    let ports = || node.ports.iter().enumerate();
+    let mut placed = Vec::with_capacity(node.ports.len());
+    placed.extend(ports().filter_map(|(index, port)| {
         let spot = port.spot?;
-        Some((port, port_anchor(rect, spot.side, spot.offset)))
-    });
-    let by_role = [
+        Some((index, port, port_anchor(rect, spot.side, spot.offset)))
+    }));
+    for (role, side) in [
         (Role::Consumer, ConnectionSide::Left),
         (Role::Provider, ConnectionSide::Right),
         (Role::Peer, ConnectionSide::Bottom),
-    ]
-    .into_iter()
-    .flat_map(|(role, side)| {
-        let group: Vec<&Port> = node
-            .ports
-            .iter()
-            .filter(|port| port.spot.is_none() && port.role == role)
-            .collect();
-        let n = group.len();
-        group
-            .into_iter()
-            .enumerate()
-            .map(move |(i, port)| (port, spread_anchor(rect, side, i, n)))
-    });
-    moved.chain(by_role).collect()
+    ] {
+        let group = || ports().filter(|(_, port)| port.spot.is_none() && port.role == role);
+        let n = group().count();
+        let group = group().enumerate();
+        placed
+            .extend(group.map(|(i, (index, port))| (index, port, spread_anchor(rect, side, i, n))));
+    }
+    placed
 }
 
-fn draw_edge<'a>(
-    edge: &'a Edge,
-    boxes: &HashMap<usize, Rect>,
-    anchors: &HashMap<(usize, &str), Anchor>,
-) -> Option<DrawnEdge<'a>> {
-    let anchor = |node: usize, port: &'a Option<String>| {
+/// Those of `ports` that the view always shows or that are in `used`, which is
+/// sorted by box.
+fn ports_that_show<'a>(
+    node: &Node,
+    ports: Vec<PlacedPort<'a>>,
+    used: &[(usize, usize, &str)],
+) -> Vec<DrawnPort<'a>> {
+    let start = used.partition_point(|(index, ..)| *index < node.index);
+    let used = used.get(start..).unwrap_or_default();
+    let used = used.iter().take_while(|(index, ..)| *index == node.index);
+    ports
+        .into_iter()
+        .filter_map(|(index, port, Anchor { at, side })| {
+            let edges = used.clone().filter(|(.., label)| *label == port.label);
+            let edges: Vec<usize> = edges.map(|(_, edge, _)| *edge).collect();
+            (port.visible || !edges.is_empty()).then(|| DrawnPort {
+                port,
+                index,
+                at,
+                side,
+                tag: DrawnTag::of_port(&port.label, at, side),
+                edges,
+            })
+        })
+        .collect()
+}
+
+fn draw_edge<'a>(edge: &'a Edge, targets: &HashMap<usize, Target<'_>>) -> Option<DrawnEdge<'a>> {
+    let anchor = |node: usize, port: &Option<String>| {
         let label = port.as_deref()?;
-        Some((label, *anchors.get(&(node, label))?))
+        let mut ports = targets.get(&node)?.ports.iter();
+        let (.., anchor) = ports.find(|(_, port, _)| port.label == label)?;
+        Some((*anchor, tag_width(label)))
     };
     let from = anchor(edge.from, &edge.from_port);
     let to = anchor(edge.to, &edge.to_port);
     let [box_a, box_b] = match edge.pins {
         Some(Pins { a, b }) => [pin_rect(a), pin_rect(b)],
-        None => [*boxes.get(&edge.from)?, *boxes.get(&edge.to)?],
+        None => [targets.get(&edge.from)?.rect, targets.get(&edge.to)?.rect],
     };
     let route = Route::between(
         box_a,
-        from.map(|(_, anchor)| anchor),
+        from.map(|(anchor, _)| anchor),
         box_b,
-        to.map(|(_, anchor)| anchor),
+        to.map(|(anchor, _)| anchor),
     );
-    let end = |port: Option<(&str, Anchor)>, arrow| End {
-        tag: port.map(|(label, anchor)| (anchor.side, tag_width(label))),
+    let end = |port: Option<(Anchor, f64)>, arrow| End {
+        tag: port.map(|(anchor, width)| (anchor.side, width)),
         arrow,
     };
     let ends = [
@@ -303,21 +348,25 @@ fn draw_edge<'a>(
     if edge.arrow.at_start() {
         heads.push(route.head_at_a());
     }
+    // Between pins the name is in the very middle, where the lines from and to
+    // other connections meet it.
+    let name = route.name(edge.pins.map_or(ends, |_| [End::default(); 2]));
     Some(DrawnEdge {
         edge,
         path: route.path(ends),
         heads,
-        // Between pins it is in the very middle, where the lines from and to
-        // other connections meet it.
-        name: route.name(edge.pins.map_or(ends, |_| [End::default(); 2])),
+        name,
+        tag: edge.tag(name),
+        caption: edge.drawn_caption(name),
     })
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::geometry::TextAlign;
+    use crate::geometry::{TextAlign, TextSpot};
     use crate::scene::{Arrow, Caption, Frame, Spot};
+    use rhizome_core::FontSize;
 
     fn node(index: usize, x: f64, ports: &[(&str, Role, bool)]) -> Node {
         Node {
@@ -363,8 +412,13 @@ mod tests {
             .nodes
             .iter()
             .flat_map(|node| &node.ports)
-            .map(|tag| (tag.label, tag.at.to_string(), tag.side))
+            .map(|port| (port.port.label.as_str(), port.at.to_string(), port.side))
             .collect()
+    }
+
+    /// The connections that are drawn.
+    fn wires<'a>(drawing: &'a Drawing<'_>) -> Vec<&'a DrawnEdge<'a>> {
+        drawing.edges.iter().flatten().collect()
     }
 
     #[test]
@@ -379,7 +433,7 @@ mod tests {
             ..Scene::default()
         };
         let drawing = Drawing::of(&scene);
-        let [wire] = &drawing.edges[..] else {
+        let [wire] = wires(&drawing)[..] else {
             panic!("{drawing:?}");
         };
         assert_eq!(wire.path, "M 100,30 L 300,30");
@@ -416,7 +470,7 @@ mod tests {
             ..Scene::default()
         };
         let drawing = Drawing::of(&scene);
-        let [there, back] = &drawing.edges[..] else {
+        let [there, back] = wires(&drawing)[..] else {
             panic!("{drawing:?}");
         };
         // The line ends at the outline of each pin.
@@ -425,7 +479,7 @@ mod tests {
         assert_eq!(back.path, "M 126.5,90 L 3.5,90");
         // The name is halfway, whatever the arrowhead takes up.
         assert_eq!([there.name, back.name], [at(65.0, 50.0), at(65.0, 90.0)]);
-        let area = drawing.bounds.unwrap();
+        let area = drawing.bounds().unwrap();
         assert!((area.x + 3.5).abs() < 1e-9 && (area.right() - 133.5).abs() < 1e-9);
         // The caption is the lowest part.
         assert!((area.bottom() - 108.5).abs() < 1e-9, "{area:?}");
@@ -452,7 +506,7 @@ mod tests {
         let tips = drawing.lines.iter().map(|line| line.tip.as_deref());
         let tip = "M 146,55 L 150,60 L 154,55";
         assert_eq!(tips.collect::<Vec<_>>(), [Some(tip), None]);
-        let area = drawing.bounds.unwrap();
+        let area = drawing.bounds().unwrap();
         assert!((area.x - 50.0).abs() < 1e-9 && (area.right() - 150.0).abs() < 1e-9);
     }
 
@@ -464,7 +518,7 @@ mod tests {
                 edges: vec![edge((1, "a"), (2, "b"), arrow)],
                 ..Scene::default()
             };
-            Drawing::of(&scene).edges[0].heads.clone()
+            wires(&Drawing::of(&scene))[0].heads.clone()
         };
         let (at_1, at_2) = ("100,30 108,27 108,33", "300,30 292,33 292,27");
         assert_eq!(heads(Arrow::Forward), [at_2]);
@@ -499,7 +553,6 @@ mod tests {
             ..Scene::default()
         };
         let drawing = Drawing::of(&scene);
-        assert_eq!(drawing.edges.len(), 1);
         assert_eq!(
             tags(&drawing),
             [
@@ -510,6 +563,91 @@ mod tests {
                 ("c", "50,60".to_owned(), ConnectionSide::Bottom),
             ]
         );
+        // The drawing keeps the places that the scene has.
+        assert!(drawing.edges[0].is_some() && drawing.edges[1].is_none());
+        let ports = drawing.nodes[0].ports.iter();
+        let ports: Vec<_> = ports.map(|port| (port.index, &port.edges[..])).collect();
+        assert_eq!(ports, [(3, &[][..]), (1, &[]), (2, &[0])]);
+    }
+
+    #[test]
+    fn a_port_knows_every_connection_that_uses_it() {
+        let hub = [("bus", Role::Peer, false)];
+        let scene = Scene {
+            nodes: vec![
+                node(1, 0.0, &hub),
+                node(2, 200.0, &hub),
+                node(3, 400.0, &hub),
+            ],
+            edges: vec![
+                edge((1, "bus"), (2, "bus"), Arrow::Both),
+                edge((4, "bus"), (2, "bus"), Arrow::Both),
+                edge((3, "bus"), (1, "bus"), Arrow::Both),
+                edge((2, "bus"), (2, "bus"), Arrow::Both),
+            ],
+            ..Scene::default()
+        };
+        let drawing = Drawing::of(&scene);
+        let users = drawing.nodes.iter().map(|node| &node.ports[0].edges[..]);
+        assert_eq!(users.collect::<Vec<_>>(), [&[0, 2][..], &[0, 3, 3], &[2]]);
+    }
+
+    /// While a diagram turns into another one, a box that leaves can have the
+    /// index of one that stays.
+    #[test]
+    fn the_last_box_with_an_index_counts() {
+        let old = node(1, 0.0, &[("out", Role::Provider, false)]);
+        let new = node(1, 200.0, &[]);
+        let peer = node(2, 500.0, &[]);
+        let path = |nodes: Vec<Node>| {
+            let scene = Scene {
+                nodes,
+                edges: vec![edge((1, "out"), (2, "in"), Arrow::Forward)],
+                ..Scene::default()
+            };
+            let drawing = Drawing::of(&scene);
+            (
+                wires(&drawing)[0].path.clone(),
+                drawing.nodes[0].ports.len(),
+            )
+        };
+        // Its ports count only if it has any.
+        let kept = path(vec![old.clone(), new.clone(), peer.clone()]);
+        assert_eq!(kept, ("M 100,30 L 500,30".to_owned(), 1));
+        let moved = Node {
+            ports: old.ports.clone(),
+            ..new
+        };
+        let replaced = path(vec![old, moved, peer]);
+        assert_eq!(replaced, ("M 300,30 L 500,30".to_owned(), 1));
+    }
+
+    #[test]
+    fn a_label_is_drawn_on_its_way_to_another_place() {
+        let mut node = node(1, 0.0, &[]);
+        node.label = "name".to_owned();
+        node.frame.text_align = TextAlign::TopLeft;
+        let place = |node: &Node| {
+            let scene = Scene {
+                nodes: vec![node.clone()],
+                ..Scene::default()
+            };
+            let TextSpot { x, y, font, .. } = Drawing::of(&scene).nodes[0].label.text;
+            [x, y, font]
+        };
+        let near = |a: [f64; 3], b: [f64; 3]| a.iter().zip(b).all(|(a, b)| (a - b).abs() < 1e-3);
+        assert!(near(place(&node), [8.0, 18.608, 13.0]));
+        node.label_tween = Some(LabelTween {
+            from: TextAlign::TopCenter,
+            from_font_size: Some(FontSize::Large),
+            t: 0.75,
+        });
+        // From 25.04, where it is 49.92 wide and starts in the middle.
+        assert!(
+            near(place(&node), [12.26, 20.199, 14.95]),
+            "{:?}",
+            place(&node)
+        );
     }
 
     #[test]
@@ -519,7 +657,7 @@ mod tests {
             nodes: vec![node(1, 0.0, &[(long, Role::Provider, true)])],
             ..Scene::default()
         };
-        let area = Drawing::of(&scene).bounds.unwrap();
+        let area = Drawing::of(&scene).bounds().unwrap();
         assert!(area.x < -100.0, "{area:?}");
         assert!((area.right() - 100.0).abs() < 1e-9, "{area:?}");
 
@@ -530,9 +668,9 @@ mod tests {
             y: 500.0,
             scale: 1.0,
         });
-        let area = Drawing::of(&scene).bounds.unwrap();
+        let area = Drawing::of(&scene).bounds().unwrap();
         assert!((area.bottom() - 508.0).abs() < 1e-9, "{area:?}");
 
-        assert_eq!(Drawing::of(&Scene::default()).bounds, None);
+        assert_eq!(Drawing::of(&Scene::default()).bounds(), None);
     }
 }

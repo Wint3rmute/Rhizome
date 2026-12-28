@@ -1,8 +1,8 @@
 //! Draws a view of a Rhizome model without a browser.
 //!
 //! A [`Scene`] is what the view shows, and a [`Drawing`] is where all of it
-//! goes. The web app is to use both. With the feature `pictures`, the crate
-//! also writes a drawing as an SVG or PNG file.
+//! goes. The web app paints a drawing on its canvas. With the feature
+//! `pictures`, the crate also writes one as an SVG or PNG file.
 
 pub mod breakdown;
 pub mod drawing;

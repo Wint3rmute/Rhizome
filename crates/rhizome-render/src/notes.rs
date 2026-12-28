@@ -3,19 +3,21 @@
 //! Headings, lists, quotes, code, links and emphasis are drawn; tables, images
 //! and raw HTML become plain text. A line of the source is a line of the note.
 
-use crate::geometry::{Rect, count};
+use crate::geometry::{Point, Rect, count};
 use crate::tag::letters;
 use pulldown_cmark::{Event, HeadingLevel, LinkType, Options, Parser, Tag, TagEnd};
 use serde::Serialize;
 use std::collections::BTreeMap;
 use std::ops::Range;
 
-/// Distance between the lines of a note at scale 1.
-pub(crate) const NOTE_LINE: f64 = 16.0;
-/// Width of one step of indentation at scale 1.
-pub(crate) const NOTE_INDENT: f64 = 12.0;
-/// Width to allow for a letter of a note at scale 1.
-const NOTE_LETTER: f64 = 6.0;
+/// Font size of a note at scale 1, except in its headings.
+const NOTE_FONT: f64 = 12.0;
+/// Distance between its lines.
+const NOTE_LINE: f64 = 16.0;
+/// Width of one step of indentation.
+const NOTE_INDENT: f64 = 12.0;
+/// Width to allow for a letter, as a share of its font size.
+const NOTE_LETTER_EM: f64 = 0.5;
 /// Lists nested deeper than this are drawn like the last level.
 const MAX_LIST_INDENT: usize = 2;
 /// The same for quotes, which can also hold a list or stand in one.
@@ -23,6 +25,8 @@ const MAX_INDENT: usize = 3;
 
 /// How a run of a note's text is set.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize)]
+#[cfg_attr(feature = "typescript", derive(tsify::Tsify))]
+#[cfg_attr(feature = "typescript", tsify(type_prefix = "Note"))]
 #[serde(rename_all = "lowercase")]
 pub enum Mark {
     /// Heavier.
@@ -39,27 +43,34 @@ pub enum Mark {
 
 /// A piece of a line that is set in one way.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize)]
+#[cfg_attr(feature = "typescript", derive(tsify::Tsify))]
+#[cfg_attr(feature = "typescript", tsify(type_prefix = "Note"))]
 pub struct Run {
     /// The text without its Markdown.
     pub text: String,
     /// Sorted, each one once.
+    #[cfg_attr(feature = "typescript", tsify(type = "NoteMark[]"))]
     pub marks: Vec<Mark>,
     /// Where a link leads, if it is safe to open: an `http`, `https` or
     /// `mailto` address.
     #[serde(skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "typescript", tsify(optional))]
     pub href: Option<String>,
 }
 
-/// One line of a note.
+/// One line of a note, as it is at scale 1.
 #[derive(Clone, Debug, PartialEq, Serialize)]
+#[cfg_attr(feature = "typescript", derive(tsify::Tsify))]
 #[serde(rename_all = "camelCase")]
 pub struct NoteLine {
     /// Empty for a blank line.
+    #[cfg_attr(feature = "typescript", tsify(type = "NoteRun[]"))]
     pub runs: Vec<Run>,
-    /// How much larger than the rest of the note: 1 except in headings.
-    pub size: f64,
-    /// Steps from the left.
-    pub indent: usize,
+    /// Its left end on the baseline, from where the note is.
+    #[cfg_attr(feature = "typescript", tsify(type = "ScenePoint"))]
+    pub start: Point,
+    /// Font size.
+    pub font: f64,
     /// Whether the line belongs to a block of code.
     pub code_block: bool,
 }
@@ -74,14 +85,15 @@ impl Run {
 
 /// The area that a note at (`x`, `y`) covers. It allows a fixed width for each
 /// letter, so it needs no font.
-pub(crate) fn bounds(lines: &[NoteLine], x: f64, y: f64, scale: f64) -> Rect {
+#[must_use]
+pub fn bounds(lines: &[NoteLine], x: f64, y: f64, scale: f64) -> Rect {
     let width = lines
         .iter()
         .map(|line| {
-            let indent = count(line.indent) * NOTE_INDENT * scale;
-            let count: f64 = line.runs.iter().map(|run| letters(&run.text)).sum();
-            let text = count * NOTE_LETTER * line.size * scale;
-            indent + text + 14.0
+            let letters: f64 = line.runs.iter().map(|run| letters(&run.text)).sum();
+            let text = letters * NOTE_LETTER_EM * line.font;
+            let end = (line.start.x + text) * scale;
+            end + 14.0
         })
         .fold(40.0, f64::max);
     let height = count(lines.len()) * NOTE_LINE * scale;
@@ -95,7 +107,8 @@ pub(crate) fn bounds(lines: &[NoteLine], x: f64, y: f64, scale: f64) -> Rect {
 }
 
 /// Lays out `text`. There is always at least one line.
-pub(crate) fn lines(text: &str) -> Vec<NoteLine> {
+#[must_use]
+pub fn lines(text: &str) -> Vec<NoteLine> {
     let options =
         Options::ENABLE_STRIKETHROUGH | Options::ENABLE_TABLES | Options::ENABLE_TASKLISTS;
     let mut layout = Layout::new(text);
@@ -146,7 +159,8 @@ struct Layout<'a> {
     /// The marks of the whole line: bold in a heading, italic in a quote.
     line_marks: Vec<Mark>,
     href: Option<String>,
-    size: f64,
+    /// Font size of the block.
+    font: f64,
     /// The text of a [`Block::Verbatim`].
     verbatim: String,
     /// Whether the next cell of a [`Block::Table`] is the first in its row.
@@ -169,7 +183,7 @@ impl<'a> Layout<'a> {
             open: BTreeMap::new(),
             line_marks: Vec::new(),
             href: None,
-            size: 1.0,
+            font: NOTE_FONT,
             verbatim: String::new(),
             first_cell: false,
             text_end: 0,
@@ -216,12 +230,13 @@ impl<'a> Layout<'a> {
             Tag::Paragraph => self.begin(Block::Text, range.start),
             Tag::Heading { level, .. } => {
                 self.separate(range.start);
-                self.size = match level {
-                    HeadingLevel::H1 => 1.5,
-                    HeadingLevel::H2 => 1.3,
-                    HeadingLevel::H3 => 1.15,
-                    _ => 1.0,
-                };
+                self.font = NOTE_FONT
+                    * match level {
+                        HeadingLevel::H1 => 1.5,
+                        HeadingLevel::H2 => 1.3,
+                        HeadingLevel::H3 => 1.15,
+                        _ => 1.0,
+                    };
                 self.open(Mark::Bold);
                 self.begin_here(Block::Text);
             }
@@ -307,7 +322,7 @@ impl<'a> Layout<'a> {
             TagEnd::Heading(_) => {
                 self.finish_block(range.end);
                 self.close(Mark::Bold);
-                self.size = 1.0;
+                self.font = NOTE_FONT;
                 if let Some(frame) = self.frames.last_mut() {
                     frame.last_end = None;
                 }
@@ -484,13 +499,17 @@ impl<'a> Layout<'a> {
             }
             in_item = matches!(frame.around, Around::Item(_));
         }
+        let indent = lists
+            .min(MAX_LIST_INDENT)
+            .saturating_add(quotes)
+            .min(MAX_INDENT);
         self.lines.push(NoteLine {
             runs: Vec::new(),
-            size: self.size,
-            indent: lists
-                .min(MAX_LIST_INDENT)
-                .saturating_add(quotes)
-                .min(MAX_INDENT),
+            start: Point {
+                x: count(indent) * NOTE_INDENT,
+                y: count(self.lines.len()) * NOTE_LINE,
+            },
+            font: self.font,
             code_block: false,
         });
         self.push_run(&prefix, self.line_marks.clone(), None);
@@ -534,63 +553,72 @@ fn safe_href(href: &str) -> Option<String> {
     (safe && !rest.is_empty()).then(|| href.to_owned())
 }
 
-/// Turns the web addresses in a run into links, as GitHub does with those that
-/// are not marked up as one.
+/// Turns the web and mail addresses in a run into links, as GitHub does with
+/// those that are not marked up as one.
 fn with_bare_links(run: Run) -> Vec<Run> {
     if run.has(Mark::Code) || run.has(Mark::Link) {
         return vec![run];
     }
+    let Run { text, marks, .. } = run;
+    let plain_run = |text: String| Run {
+        text,
+        marks: marks.clone(),
+        href: None,
+    };
     let mut runs = Vec::new();
     let mut plain = String::new();
-    let mut rest = run.text.as_str();
+    let mut rest = text.as_str();
     while let Some(next) = rest.chars().next() {
-        let starts_word = plain
-            .chars()
-            .next_back()
-            .is_none_or(|before| before.is_whitespace() || "*_~(".contains(before));
-        let address = if starts_word { bare_address(rest) } else { "" };
-        if address.is_empty() {
+        let Some((address, href)) = bare_link(plain.chars().next_back(), rest) else {
             plain.push(next);
             rest = rest.get(next.len_utf8()..).unwrap_or_default();
             continue;
-        }
+        };
         if !plain.is_empty() {
-            runs.push(Run {
-                text: std::mem::take(&mut plain),
-                ..run.clone()
-            });
+            runs.push(plain_run(std::mem::take(&mut plain)));
         }
-        let mut marks = run.marks.clone();
-        marks.push(Mark::Link);
-        runs.push(Run {
-            text: address.to_owned(),
-            marks,
-            href: Some(if address.starts_with("www.") {
-                format!("http://{address}")
-            } else {
-                address.to_owned()
-            }),
-        });
+        let mut link = plain_run(address.to_owned());
+        link.marks.push(Mark::Link);
+        link.href = Some(href);
+        runs.push(link);
         rest = rest.get(address.len()..).unwrap_or_default();
     }
     if !plain.is_empty() {
-        runs.push(Run { text: plain, ..run });
+        runs.push(plain_run(plain));
     }
     runs
 }
 
-/// The web address that `text` starts with, without the punctuation that ends
-/// the sentence around it. Empty if there is none.
-fn bare_address(text: &str) -> &str {
-    let Some(host) = ["https://", "http://", "www."]
-        .iter()
-        .find_map(|start| text.strip_prefix(start))
-    else {
-        return "";
+/// The address that `text` starts with, and where it leads. `before` is what
+/// stands in front of it.
+fn bare_link(before: Option<char>, text: &str) -> Option<(&str, String)> {
+    let is_web = |start: &str| {
+        text.split_at_checked(start.len())
+            .is_some_and(|(first, host)| {
+                first.eq_ignore_ascii_case(start)
+                    && host.starts_with(|c: char| c.is_ascii_alphanumeric())
+            })
     };
-    if !host.starts_with(|c: char| c.is_ascii_alphanumeric()) {
-        return "";
+    let ends_word = |c: char| c.is_whitespace() || "*_~(".contains(c);
+    if (is_web("https://") || is_web("http://")) && before.is_none_or(|c| !c.is_ascii_alphabetic())
+    {
+        let address = web_address(text);
+        Some((address, address.to_owned()))
+    } else if is_web("www.") && before.is_none_or(ends_word) {
+        let address = web_address(text);
+        Some((address, format!("http://{address}")))
+    } else if before.is_none_or(|c| !in_mail_name(c)) {
+        let address = mail_address(text)?;
+        Some((address, format!("mailto:{address}")))
+    } else {
+        // Inside a name that was looked at from its start.
+        None
     }
+}
+
+/// `text` up to where a web address ends, without the punctuation that ends the
+/// sentence around it.
+fn web_address(text: &str) -> &str {
     let end = text
         .find(|c: char| c.is_whitespace() || c == '<')
         .unwrap_or(text.len());
@@ -609,9 +637,29 @@ fn bare_address(text: &str) -> &str {
     }
 }
 
+/// Whether `c` can be in front of the `@` of a mail address.
+fn in_mail_name(c: char) -> bool {
+    c.is_ascii_alphanumeric() || "._+-".contains(c)
+}
+
+/// The mail address that `text` starts with.
+fn mail_address(text: &str) -> Option<&str> {
+    let domain = text.trim_start_matches(in_mail_name).strip_prefix('@')?;
+    let after = domain.trim_start_matches(|c| in_mail_name(c) && c != '+');
+    let end = text.len().saturating_sub(after.len());
+    let address = text.get(..end)?.trim_end_matches('.');
+    let (name, domain) = address.split_once('@')?;
+    let is_whole = !name.is_empty()
+        && domain.contains('.')
+        && !domain.split('.').any(str::is_empty)
+        && !domain.ends_with(['-', '_']);
+    is_whole.then_some(address)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::geometry::Num;
 
     /// Each line as text: two dots per step of indentation, and the marks of a
     /// run in front of it.
@@ -626,7 +674,8 @@ mod tests {
                         format!("{:?}({})", run.marks, run.text)
                     }
                 });
-                "..".repeat(line.indent) + &runs.collect::<String>()
+                let steps = (0..MAX_INDENT).filter(|n| count(*n) * NOTE_INDENT < line.start.x);
+                "..".repeat(steps.count()) + &runs.collect::<String>()
             })
             .collect()
     }
@@ -650,13 +699,24 @@ mod tests {
     #[test]
     fn a_heading_is_bold_and_larger_and_stands_right_above_its_text() {
         let note = lines("# One\n\ntext\n\n### Three\n#### Four");
-        let sizes: Vec<_> = note.iter().map(|line| line.size.to_string()).collect();
-        assert_eq!(sizes, ["1.5", "1", "1", "1.15", "1"]);
+        let sizes: Vec<_> = note.iter().map(|line| Num(line.font).to_string()).collect();
+        assert_eq!(sizes, ["18", "12", "12", "13.8", "12"]);
         assert_eq!(
             shown("# One\n\ntext"),
             ["[Bold](One)", "text"],
             "no blank line below a heading"
         );
+        assert_eq!(shown("# One\n\n## Two"), ["[Bold](One)", "[Bold](Two)"]);
+        assert_eq!(shown("One\n===\ntext"), ["[Bold](One)", "text"]);
+    }
+
+    #[test]
+    fn lines_are_a_fixed_distance_apart() {
+        let starts: Vec<_> = lines("# One\n> two\n> - three")
+            .iter()
+            .map(|line| line.start.to_string())
+            .collect();
+        assert_eq!(starts, ["0,0", "12,16", "12,32"]);
     }
 
     #[test]
@@ -729,6 +789,30 @@ mod tests {
     }
 
     #[test]
+    fn definitions_of_links_are_not_shown() {
+        assert_eq!(
+            shown("see [r]\n[^1]\n\n[r]: https://a.example\n[^1]: note"),
+            ["see [Link](r)", "[Link](^1)", ""]
+        );
+    }
+
+    #[test]
+    fn letters_with_a_meaning_in_html_are_kept() {
+        let text = r#"a & b < c > d "q" 'e'"#;
+        assert_eq!(shown(text), [text]);
+        assert_eq!(shown("a &amp; b"), ["a & b"]);
+    }
+
+    #[test]
+    fn unfinished_markdown_is_text() {
+        assert_eq!(
+            shown("**open\n\n#\n\n-\n\n[bad]("),
+            ["**open", "", "", "", "[bad]("]
+        );
+        assert_eq!(shown("```\na"), ["[Code](a)"]);
+    }
+
+    #[test]
     fn only_web_and_mail_addresses_can_be_opened() {
         let href = |text: &str| lines(text)[0].runs[0].href.clone();
         assert_eq!(
@@ -756,14 +840,61 @@ mod tests {
             shown("https://a.example/b_(c)!"),
             ["[Link](https://a.example/b_(c))!"]
         );
+        assert_eq!(
+            shown("Https://a.example, \"http://b.example\" and docs:https://c.example"),
+            [
+                "[Link](Https://a.example), \"[Link](http://b.example)\" and \
+              docs:[Link](https://c.example)"
+            ]
+        );
         for plain in [
             "xhttps://a.example",
             "https://",
             "www.",
+            "x.www.a.example",
             "`https://a.example`",
         ] {
             assert!(!shown(plain)[0].contains("Link"), "{plain}");
         }
+    }
+
+    #[test]
+    fn a_bare_mail_address_is_a_link() {
+        assert_eq!(
+            shown("Contact ops@example.com."),
+            ["Contact [Link](ops@example.com)."]
+        );
+        assert_eq!(
+            lines("ops@example.com")[0].runs[0].href.as_deref(),
+            Some("mailto:ops@example.com")
+        );
+        assert_eq!(
+            shown("(a.b-c_d+e@mail-1.example.com),**f@g.example**"),
+            ["([Link](a.b-c_d+e@mail-1.example.com)),[Bold, Link](f@g.example)"]
+        );
+        assert_eq!(
+            shown("`ops@example.com` or ops@example.com"),
+            ["[Code](ops@example.com) or [Link](ops@example.com)"]
+        );
+        assert_eq!(
+            shown("```\nops@example.com\n```"),
+            ["[Code](ops@example.com)"]
+        );
+        for plain in [
+            "ops@example",
+            "ops@example.",
+            "ops@example..com",
+            "ops@example.com-",
+            "ops @example.com",
+            "ops@@example.com",
+        ] {
+            assert_eq!(shown(plain), [plain]);
+        }
+        // Part of a web address.
+        assert_eq!(
+            shown("https://ops@example.com/x"),
+            ["[Link](https://ops@example.com/x)"]
+        );
     }
 
     #[test]

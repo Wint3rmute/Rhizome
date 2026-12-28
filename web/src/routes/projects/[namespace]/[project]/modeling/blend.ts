@@ -1,14 +1,17 @@
 // Pure diagram transitions. Pages say "show this scene" and whether the
 // change is a cut or a tween. They do not interpolate boxes or cameras.
+import type { SceneLabelTween } from "rhizome";
 import {
-  annotationBounds,
+  type DrawnNode,
+  type DrawnPort,
+  drawingOf,
+  noteBounds,
+} from "./drawing";
+import {
   type Box,
-  computePortPositions,
   nearestPortSpot,
   DEFAULT_FONT_SIZE,
-  type FontSize,
   type Point,
-  type TextAlign,
   unionBox,
 } from "./geometry";
 import { TRANSITION_MS_DEFAULT } from "../../../../../transitionSetting";
@@ -18,6 +21,7 @@ import type {
   DiagramLine,
   DiagramNode,
   DiagramNote,
+  DiagramPort,
   DiagramScene,
   EdgeCaption,
 } from "./scene";
@@ -63,8 +67,11 @@ export function easeInOutCubic(t: number): number {
   return clamped < 0.5 ? 4 * clamped ** 3 : 1 - (-2 * clamped + 2) ** 3 / 2;
 }
 
+// Rust only draws finite numbers, and a view file can place a box so far away
+// that the way there is not one.
 function lerp(from: number, to: number, t: number): number {
-  return from + (to - from) * t;
+  const way = to - from;
+  return Number.isFinite(way) ? from + way * t : to;
 }
 
 function lerpPoint(from: Point, to: Point, t: number): Point {
@@ -232,7 +239,7 @@ export function zoomAbout(
 export function sceneBounds(scene: DiagramScene): Box | null {
   const boxes = [
     ...scene.nodes.map((node) => node.box),
-    ...scene.notes.map((note) => annotationBounds(note)),
+    ...scene.notes.map(noteBounds),
   ];
   if (boxes.length === 0) return null;
   return unionBox(boxes);
@@ -254,8 +261,6 @@ function restingNode(
     reparentTarget: false,
     ports,
     handles: "none",
-    // A retargeted tween starts from a blended frame; its slide is over.
-    labelTween: undefined,
   };
 }
 
@@ -283,33 +288,31 @@ export function fadeInAt(raw: number, fraction = FADE_WINDOW): number {
 }
 
 // Everything about a from → to blend that does not depend on the tween's
-// progress: which entities match by id, which leave or arrive, the resolved
-// port spots at both ends, and the parents-first paint order. A tween asks
+// progress: which entities match by id, which leave or arrive, where the
+// ports are at both ends, and the parents-first paint order. A tween asks
 // for ~60 frames between the same two scenes, so this is computed once per
 // scene pair (see `planFor`) and each frame only interpolates numbers.
-type Port = DiagramNode["ports"][number];
-
 type PortPlan =
   | {
       /** On screen at both ends: travels the outline. */
       kind: "slide";
       /** The target port; everything but the spot comes from it. */
-      original: Port;
+      port: DiagramPort;
       /** Node-local position at the from and to ends. */
-      from: { x: number; y: number };
-      to: { x: number; y: number };
+      from: Point;
+      to: Point;
       /** Opacity a retargeted tween's blended port started at. */
       fromOpacity: number | undefined;
     }
   | {
       /** Off screen in the old view: sits at its target spot. */
       kind: "arrive";
-      port: Port;
+      port: DiagramPort;
     }
   | {
       /** Off screen in the new view: stays where it was. */
       kind: "leave";
-      port: Port;
+      port: DiagramPort;
       fromOpacity: number;
     };
 
@@ -320,8 +323,8 @@ type NodePlan =
       to: DiagramNode;
       fromOpacity: number;
       ports: PortPlan[];
-      labelFrom:
-        { align: TextAlign; fontSize: FontSize | undefined } | undefined;
+      /** Where the label comes from, if it goes somewhere else. */
+      labelFrom: Omit<SceneLabelTween, "t"> | undefined;
     }
   | { kind: "leave"; base: DiagramNode; fromOpacity: number }
   | { kind: "arrive"; base: DiagramNode };
@@ -341,114 +344,50 @@ interface BlendPlan {
   notes: ItemPlan<DiagramNote>[];
 }
 
-// Port labels each node index draws in a scene: marked shown, or named by an
-// edge. A node lists every port of its component, drawn or not, so
-// being listed says nothing about being on screen.
-function drawnPortLabels(scene: DiagramScene): Map<number, Set<string>> {
-  const out = new Map<number, Set<string>>();
-  const add = (index: number, label: string | undefined) => {
-    if (label === undefined) return;
-    const set = out.get(index);
-    if (set) set.add(label);
-    else out.set(index, new Set([label]));
-  };
-  for (const node of scene.nodes) {
-    for (const port of node.ports) {
-      if (port.visible) add(node.index, port.label);
-    }
-  }
-  for (const edge of scene.edges) {
-    add(edge.from, edge.fromPort);
-    add(edge.to, edge.toPort);
-  }
-  return out;
+/** Where a port is, from the top left of its box. */
+function localPoint({ box }: DiagramNode, { at }: DrawnPort): Point {
+  return { x: at.x - box.x, y: at.y - box.y };
 }
 
-const NO_LABELS: ReadonlySet<string> = new Set();
+/** A port that stays where it is drawn, whatever becomes of the others. */
+function pinned(node: DiagramNode, drawn: DrawnPort): DiagramPort {
+  const { x, y } = localPoint(node, drawn);
+  const { width, height } = node.box;
+  const { port } = drawn;
+  return { ...port, spot: port.spot ?? nearestPortSpot(width, height, x, y) };
+}
 
 // Port spots of a node present in both scenes slide along the outline
-// instead of jumping, when the port is on screen at both ends. Both sides
-// are first resolved to node-local x/y (explicit spots win, otherwise the
-// role default from `computePortPositions`); each frame lerps those and
-// re-projects onto the in-between box with `nearestPortSpot` — so same-side
-// drags, undo-to-default, and even side changes all travel the perimeter.
-// A port only the new view draws (hidden or not listed before) arrives: it is
-// pinned to its target spot and, when shown, fades in with the arriving
-// entities. One only the old view draws (hidden or not listed now) stays
-// pinned where it was and fades out. Sliding those from (or to) their
-// invisible role default made a newly shown port glide in from the bottom edge.
-function planPorts(
-  fromBox: Box,
-  from: DiagramNode["ports"],
-  fromDrawn: ReadonlySet<string>,
-  toBox: Box,
-  to: DiagramNode["ports"],
-  toDrawn: ReadonlySet<string>,
-): PortPlan[] {
-  const fromAt = new Map(
-    computePortPositions(fromBox.width, fromBox.height, from).map((port) => [
-      port.label,
-      port,
-    ]),
-  );
-  const toAt = new Map(
-    computePortPositions(toBox.width, toBox.height, to).map((port) => [
-      port.label,
-      port,
-    ]),
-  );
-  const fromOriginal = new Map(from.map((port) => [port.label, port]));
-  const toOriginal = new Map(to.map((port) => [port.label, port]));
-  const out: PortPlan[] = [];
-  const leave = (port: Port, before: Port, { x, y }: Point) =>
-    out.push({
+// instead of jumping, when the port is on screen at both ends: each frame
+// goes on from one place to the other and re-projects that onto the
+// in-between box with `nearestPortSpot` — so same-side drags, undo-to-default,
+// and even side changes all travel the perimeter. A port only the new view
+// draws arrives: it is pinned to its target spot and, when shown, fades in with
+// the arriving entities. One only the old view draws stays pinned where it was
+// and fades out. A port that neither draws is left out.
+function planPorts(from: DrawnNode, to: DrawnNode): PortPlan[] {
+  const leaving = new Map(from.ports.map((drawn) => [drawn.port.label, drawn]));
+  const plans = to.ports.map((drawn): PortPlan => {
+    const before = leaving.get(drawn.port.label);
+    leaving.delete(drawn.port.label);
+    return before
+      ? {
+          kind: "slide",
+          port: drawn.port,
+          from: localPoint(from.node, before),
+          to: localPoint(to.node, drawn),
+          fromOpacity: before.port.opacity,
+        }
+      : { kind: "arrive", port: pinned(to.node, drawn) };
+  });
+  return [
+    ...plans,
+    ...[...leaving.values()].map((drawn): PortPlan => ({
       kind: "leave",
-      port: {
-        ...port,
-        spot:
-          before.spot ?? nearestPortSpot(fromBox.width, fromBox.height, x, y),
-        visible: before.visible,
-      },
-      fromOpacity: before.opacity ?? 1,
-    });
-  for (const [label, toPort] of toAt) {
-    const original = toOriginal.get(label);
-    if (original === undefined) continue;
-    const fromPort = fromAt.get(label);
-    const before = fromOriginal.get(label);
-    const wasDrawn = fromDrawn.has(label);
-    const isDrawn = toDrawn.has(label);
-    // Off screen at both ends, a slide is invisible; keep it so the port
-    // is already in place if the tween is retargeted.
-    if (fromPort !== undefined && wasDrawn === isDrawn) {
-      out.push({
-        kind: "slide",
-        original,
-        from: fromPort,
-        to: toPort,
-        fromOpacity: before?.opacity,
-      });
-    } else if (fromPort !== undefined && before !== undefined && wasDrawn) {
-      leave(original, before, fromPort);
-    } else {
-      out.push({
-        kind: "arrive",
-        port: {
-          ...original,
-          spot:
-            original.spot ??
-            nearestPortSpot(toBox.width, toBox.height, toPort.x, toPort.y),
-        },
-      });
-    }
-  }
-  for (const [label, fromPort] of fromAt) {
-    const before = fromOriginal.get(label);
-    if (before !== undefined && !toAt.has(label) && fromDrawn.has(label)) {
-      leave(before, before, fromPort);
-    }
-  }
-  return out;
+      port: pinned(from.node, drawn),
+      fromOpacity: drawn.port.opacity ?? 1,
+    })),
+  ];
 }
 
 // `opacity` only matters for shown ports: one drawn because of an edge
@@ -470,12 +409,12 @@ function blendPorts(
           ? { ...plan.port, opacity: plan.fromOpacity * fadeOutAt(raw) }
           : plan.port;
       case "slide": {
-        const { original, from, to, fromOpacity } = plan;
+        const { port, from, to, fromOpacity } = plan;
         // Keeping `visible` (and the rest of the target port) matters: a
         // shown port rides only its node's fade, so dropping it made labels
         // fade out with the leaving edges and pop back in at t = 1.
         return {
-          ...original,
+          ...port,
           spot: nearestPortSpot(
             box.width,
             box.height,
@@ -517,14 +456,15 @@ function blendCaption(
 // Pools target items by id, in order, so each source item takes the first
 // target with its id that is still free: a one-pass version of a linear
 // find-and-remove per item.
-function poolById<T extends { id: string }>(
+function poolById<T>(
   items: readonly T[],
+  idOf: (item: T) => string,
 ): Map<string, T[]> {
   const pool = new Map<string, T[]>();
   for (const item of items) {
-    const list = pool.get(item.id);
+    const list = pool.get(idOf(item));
     if (list) list.push(item);
-    else pool.set(item.id, [item]);
+    else pool.set(idOf(item), [item]);
   }
   return pool;
 }
@@ -617,42 +557,42 @@ function planLines(
   ];
 }
 
+/** Where a label comes from, when `to` has it in another place or size. */
+function labelFrom(
+  from: DiagramNode["box"],
+  to: DiagramNode["box"],
+): Omit<SceneLabelTween, "t"> | undefined {
+  const { textAlign, fontSize = DEFAULT_FONT_SIZE } = from;
+  return textAlign === to.textAlign &&
+    fontSize === (to.fontSize ?? DEFAULT_FONT_SIZE)
+    ? undefined
+    : { from: textAlign, fromFontSize: fontSize };
+}
+
 function buildPlan(
   from: DiagramScene,
   to: DiagramScene,
   sameView: boolean,
 ): BlendPlan {
-  const fromPorts = drawnPortLabels(from);
-  const toPorts = drawnPortLabels(to);
-  const incoming = poolById(to.nodes);
-  const matched = new Set<DiagramNode>();
+  const arriving = drawingOf(to).nodes;
+  const incoming = poolById(arriving, ({ node }) => node.id);
+  const matched = new Set<DrawnNode>();
   // Each plan with the node whose index/parentIndex it paints with.
   const nodes: { plan: NodePlan; node: DiagramNode }[] = [];
-  for (const node of from.nodes) {
-    const match = incoming.get(node.id)?.shift();
-    if (match) {
-      matched.add(match);
+  for (const before of drawingOf(from).nodes) {
+    const { node } = before;
+    const after = incoming.get(node.id)?.shift();
+    if (after) {
+      matched.add(after);
       nodes.push({
-        node: match,
+        node: after.node,
         plan: {
           kind: "match",
           from: node,
-          to: match,
+          to: after.node,
           fromOpacity: node.opacity ?? 1,
-          ports: planPorts(
-            node.box,
-            node.ports,
-            fromPorts.get(node.index) ?? NO_LABELS,
-            match.box,
-            match.ports,
-            toPorts.get(match.index) ?? NO_LABELS,
-          ),
-          labelFrom:
-            node.box.textAlign !== match.box.textAlign ||
-            (node.box.fontSize ?? DEFAULT_FONT_SIZE) !==
-              (match.box.fontSize ?? DEFAULT_FONT_SIZE)
-              ? { align: node.box.textAlign, fontSize: node.box.fontSize }
-              : undefined,
+          ports: planPorts(before, after),
+          labelFrom: labelFrom(node.box, after.node.box),
         },
       });
     } else {
@@ -666,8 +606,9 @@ function buildPlan(
       });
     }
   }
-  for (const node of to.nodes) {
-    if (matched.has(node)) continue;
+  for (const drawn of arriving) {
+    if (matched.has(drawn)) continue;
+    const { node } = drawn;
     nodes.push({
       node,
       plan: {
@@ -677,7 +618,7 @@ function buildPlan(
     });
   }
 
-  const incomingEdges = poolById(to.edges);
+  const incomingEdges = poolById(to.edges, (edge) => edge.id);
   const matchedEdges = new Set<DiagramEdge>();
   const edges: ItemPlan<DiagramEdge>[] = [];
   for (const edge of from.edges) {
@@ -763,15 +704,7 @@ export function blendScenes(
           lerp(entry.fromOpacity, 1, t),
           blendPorts(entry.ports, box, t, raw),
         );
-        if (entry.labelFrom !== undefined) {
-          blended.labelTween = {
-            from: entry.labelFrom.align,
-            ...(entry.labelFrom.fontSize !== undefined
-              ? { fromFontSize: entry.labelFrom.fontSize }
-              : {}),
-            t,
-          };
-        }
+        if (entry.labelFrom) blended.labelTween = { ...entry.labelFrom, t };
         return blended;
       }
       case "leave":
@@ -806,17 +739,17 @@ export function blendScenes(
     })),
   );
   const edges = plan.edges.map(
-    blendItem<DiagramEdge>((before, after) =>
-      before.pins && after.pins
-        ? {
-            pins: {
-              a: lerpPoint(before.pins.a, after.pins.a, t),
-              b: lerpPoint(before.pins.b, after.pins.b, t),
-            },
-            caption: blendCaption(before.caption, after.caption, t, raw),
-          }
-        : {},
-    ),
+    blendItem<DiagramEdge>((before, after) => {
+      if (!before.pins || !after.pins) return {};
+      const caption = blendCaption(before.caption, after.caption, t, raw);
+      return {
+        pins: {
+          a: lerpPoint(before.pins.a, after.pins.a, t),
+          b: lerpPoint(before.pins.b, after.pins.b, t),
+        },
+        ...(caption && { caption }),
+      };
+    }),
   );
   const notes = plan.notes.map(blendItem<DiagramNote>());
 

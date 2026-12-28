@@ -90,14 +90,12 @@ and [connection breakdowns](frontend.md#connection-breakdown):
 `Picture` needs fonts, icons and a rasterizer, so it is behind the feature
 `pictures`. `rhizome-cli` turns that on for [`rhizome render`](cli.md#render--diagrams-as-pictures).
 
-The web app gets its scenes from this crate (`view_scene` and `breakdown_sheet`
-in `rhizome-wasm`), and is to draw with it too. Until then it has its own
-`Drawing::of` in TypeScript, and a change to one side needs the same change on
-the other.
-`web/src/routes/projects/[namespace]/[project]/modeling/rustDrawing.test.ts`
-compares both on every view and breakdown of the examples and on random views.
-Icons and theme colours come from the web app: `web/src/rustAssets.test.ts`
-writes them to the crate's [`assets/`](../crates/rhizome-render/assets/README.md).
+The web app uses the same crate through `rhizome-wasm`: `view_scene` and
+`breakdown_sheet` give it a scene, and `draw_scene` where all of it goes, also
+while someone drags a box or a diagram animates. Its canvas paints that, as
+`Picture` does for a file. Icons and theme colours come from the web app:
+`web/src/rustAssets.test.ts` writes them to the crate's
+[`assets/`](../crates/rhizome-render/assets/README.md).
 
 ---
 
