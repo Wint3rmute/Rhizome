@@ -7,6 +7,7 @@
 
 ### Perf
 
+- **web**: load faster from a self-hosted server by compressing the app
 - **web**: download the compiler only once when you run project scripts
 
 ## 0.27.0 (2026-12-28)
