@@ -54,4 +54,7 @@ pub enum PictureError {
     /// The picture is too large to draw.
     #[error("the picture is too large")]
     Size,
+    /// The picture could not be turned into a PNG file.
+    #[error("cannot make a PNG file: {0}")]
+    Png(String),
 }
