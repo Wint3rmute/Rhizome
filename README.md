@@ -1,4 +1,4 @@
-![Rhizome: the lockup and tagline beside two screenshots of the app](media/renders/video/rhizome-remotion-social.jpg)
+![Rhizome: the lockup and tagline beside two screenshots of the app](media/renders/video/rhizome-remotion-social-satellite-light.jpg)
 
 # Rhizome: Systems architecture modeler
 
