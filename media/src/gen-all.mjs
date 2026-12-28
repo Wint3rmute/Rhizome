@@ -1,7 +1,8 @@
-// gen-all.mjs — regenerates every declaratively generated graphic (SVGs and
-// the web app's copies of them). Run via `npm run gen:all` from media/; the
-// `assets` Nix script wraps it and adds favicon.ico. Needs WORDMARK_FONT
-// (the Nix script exports it). Each generator is a pure function; this file
+// gen-all.mjs — regenerates every declaratively generated asset: the graphics
+// (SVGs and the web app's copies of them), the theme colours, and the icons of
+// the Rust renderer. Run via `npm run gen:all` from media/; the `assets` Nix
+// script wraps it and adds favicon.ico. Needs WORDMARK_FONT and LUCIDE_ICONS
+// (the Nix script exports them). Each generator is a pure function; this file
 // only decides what goes where.
 
 import fs from 'node:fs';
@@ -11,11 +12,16 @@ import { renderMolecule } from './molecule.mjs';
 import { renderLockup } from './lockup.mjs';
 import { renderConstruction } from './construction.mjs';
 import { renderFavicon } from './favicon.mjs';
+import { renderIconsTable } from './icons.mjs';
+import { renderTokensCss, renderTokensTable } from './tokens.mjs';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const fontPath = process.env.WORDMARK_FONT;
 if (!fontPath) throw new Error('Set WORDMARK_FONT to Inter Display Bold (`nix run .#assets` does).');
+const iconsPath = process.env.LUCIDE_ICONS;
+if (!iconsPath) throw new Error("Set LUCIDE_ICONS to lucide-static's icon-nodes.json (`nix run .#assets` does).");
 
+const read = (file) => JSON.parse(fs.readFileSync(path.resolve(root, file), 'utf8'));
 const write = (rel, content) => {
   const file = path.join(root, rel);
   fs.mkdirSync(path.dirname(file), { recursive: true });
@@ -42,3 +48,11 @@ write('renders/molecule/construction-ref-dark.svg', renderConstruction({ theme: 
 // the favicon are written under web/.
 write('../web/assets/logo-mark.svg', blackMark.svg);
 write('../web/static/favicon.svg', renderFavicon({ markSvg: blackMark.svg, bounds: blackMark.bounds }));
+
+// The theme colours for the web app and for the Rust renderer, and the
+// renderer's icons. It is built from these two tables, so a Rust build needs
+// neither Node nor the web app's packages.
+const tokens = read('../design/tokens.json');
+write('../web/assets/tokens.css', renderTokensCss(tokens));
+write('../crates/rhizome-render/assets/colors.txt', renderTokensTable(tokens));
+write('../crates/rhizome-render/assets/icons.txt', renderIconsTable(read(iconsPath)));

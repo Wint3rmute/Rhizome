@@ -119,6 +119,18 @@ let
     EOF
   '';
 
+  # The icons of the web app, in the version that its lockfile pins. `assets`
+  # writes them down for the Rust renderer.
+  lucideIcons =
+    let
+      lockfile = builtins.fromJSON (builtins.readFile ../web/package-lock.json);
+      lucide = lockfile.packages."node_modules/lucide-static";
+      archive = pkgs.fetchurl { url = lucide.resolved; hash = lucide.integrity; };
+    in
+    pkgs.runCommand "rhizome-lucide-icons.json" { } ''
+      tar -xOf ${archive} package/icon-nodes.json > "$out"
+    '';
+
   # mold links Rust builds on Linux (`-fuse-ld=mold` in `.cargo/config.toml`): after
   # an edit, relinking the debug test and server binaries is most of the wait,
   # and mold does it several times faster than GNU ld. gcc still drives the link,
@@ -181,7 +193,7 @@ let
     "vrt-quick" = [ nodejs playwright-driver.browsers coreutils bash ];
     "vrt-accept" = [ nodejs playwright-driver.browsers coreutils bash ];
     assets = [ imagemagick nodejs coreutils bash ];
-    "assets-verify" = [ git coreutils bash ];
+    "assets-verify" = [ git nodejs coreutils bash ];
     "logo-intro" = [ nodejs playwright-driver.browsers ffmpeg coreutils bash ];
     "logo-social" = [ nodejs playwright-driver.browsers ffmpeg coreutils bash ];
     "logo-social-shots" = [ nodejs playwright-driver.browsers curl coreutils bash ];
@@ -655,47 +667,55 @@ let
       '';
     };
 
-    # Regenerates every declaratively generated graphic:
+    # Regenerates every declaratively generated asset:
+    #   - the theme colours of design/tokens.json, as the web app's CSS variables
+    #     (web/assets/tokens.css) and as a table for the Rust renderer, which
+    #     also gets one of the Lucide icons (crates/rhizome-render/assets/);
     #   - the logo SVGs (mark and lockup in media/remotion/public/ — also the
     #     Remotion project's static assets — and the construction drawing in
     #     media/renders/molecule/, each with a dark-background variant, plus
     #     the navbar's copy of the mark at web/assets/logo-mark.svg, and the
     #     favicon at web/static/favicon.svg and its legacy favicon.ico), with Inter Display Bold
-    #     from nixpkgs (pinned by flake.lock) via WORDMARK_FONT. `assets-verify` is the CI guard.
-    #     Videos and the social preview are NOT part of `assets` (encodes aren't
-    #     byte-reproducible, so they can't be freshness-checked): use `just media`.
-    # Internal building block composed by `media`; it has no Justfile recipe.
-    # CI's `assets-verify` runs it directly.
+    #     from nixpkgs (pinned by flake.lock) via WORDMARK_FONT.
+    # `assets-verify` is the CI guard. Videos and the social preview are NOT
+    # part of `assets` (encodes aren't byte-reproducible, so they can't be
+    # freshness-checked): use `just media`, which runs this first.
     assets = write {
       name = "assets";
       runtimeInputs = taskInputs.assets;
       text = ''
         set -euo pipefail
 
-        echo "== logo"
+        echo "== colours, icons and logo"
         export WORDMARK_FONT="${wordmarkFont}/InterDisplay-Bold.ttf"
+        export LUCIDE_ICONS="${lucideIcons}"
         npm ci --prefix media --ignore-scripts --no-audit --no-fund
-        # Every SVG, plus the web app's copies (the web build, nix `src = ./web`,
-        # cannot see media/, so the navbar mark and favicon live under web/).
+        # Everything but favicon.ico, plus the web app's copies (the web build, nix
+        # `src = ./web`, cannot see design/ and media/, so they live under web/).
         (cd media && npm run -s gen:all)
       '' + faviconIcoLib + ''
         render_favicon_ico web/static/favicon.ico
       '';
     };
 
-    # CI guard: runs `assets`, then fails if anything in the working tree
-    # changed.
+    # CI guard: tests the generators, runs `assets`, then fails if that changed
+    # anything. Other uncommitted changes in the working tree are fine.
     assets-verify = write {
       name = "assets-verify";
       runtimeInputs = taskInputs."assets-verify";
       text = ''
         set -euo pipefail
-        ${scripts.assets}/bin/assets
+        node --test 'media/src/*.test.mjs'
 
-        changes=$(git status --porcelain)
-        if [ -n "$changes" ]; then
-          echo "$changes" >&2
-          echo "Run \`just media\` and commit the regenerated files." >&2
+        state() {
+          git status --porcelain
+          git diff --binary HEAD
+        }
+        before=$(state)
+        ${scripts.assets}/bin/assets
+        if [ "$(state)" != "$before" ]; then
+          git status --porcelain >&2
+          echo "Run \`just assets\` and commit the regenerated files." >&2
           exit 1
         fi
         echo "generated assets are up to date"
@@ -878,9 +898,9 @@ let
       '';
     };
 
-    # Regenerates every brand image/video in dependency order: logo SVGs +
-    # favicons (`assets`), app screenshots (`logo-social-shots`), intro videos
-    # (`logo-intro`),
+    # Regenerates every brand image/video in dependency order: colours, logo
+    # SVGs and favicons (`assets`), app screenshots (`logo-social-shots`), intro
+    # videos (`logo-intro`),
     # then the social-preview video + poster (`logo-social`). Needs the wasm
     # package — wired as the Justfile dependency (`media: wasm`), like `vrt`.
     # Not run in CI: video encodes aren't byte-reproducible, so they can't be
@@ -892,7 +912,7 @@ let
       runtimeInputs = taskInputs.media;
       text = ''
         set -euo pipefail
-        echo "== assets (SVGs + favicons)"
+        echo "== assets (colours, icons, SVGs + favicons)"
         ${scripts.assets}/bin/assets
         echo "== logo-social-shots (drone screenshots)"
         ${scripts.logo-social-shots}/bin/logo-social-shots

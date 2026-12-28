@@ -79,10 +79,10 @@ export function nextSelectionOnCycle(resolved: ResolvedTheme): ThemeSelection {
  * content instead, and re-infers on every repaint — which is how opening the
  * palette could shift the toolbar. Pinning it removes the inference.
  *
- * These are the design system's `bg` token per theme (`--bg` in app.css,
- * the page ground); Netrunner shares dark's black. Literals rather than read from the CSS custom property
- * because a `<meta>` `content` has to be a literal colour string, and
- * `#RRGGBB` is the one form every browser accepts.
+ * These are the design system's `bg` token per theme (the page ground, in
+ * design/tokens.json); Netrunner shares dark's black. Literals rather than
+ * read from the CSS custom property because a `<meta>` `content` has to be a
+ * literal colour string, and `#RRGGBB` is the one form every browser accepts.
  */
 export function chromeColorFor(theme: ResolvedTheme): string {
   return theme === "light" ? "#F7F7F7" : "#0A0A0A";
