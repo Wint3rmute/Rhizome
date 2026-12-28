@@ -2541,7 +2541,7 @@ dependencies = [
 
 [[package]]
 name = "rhizome-book"
-version = "0.1.0"
+version = "0.0.0"
 dependencies = [
  "anyhow",
  "base64 0.23.1",
@@ -2558,7 +2558,7 @@ dependencies = [
 
 [[package]]
 name = "rhizome-cli"
-version = "0.1.0"
+version = "0.0.0"
 dependencies = [
  "anyhow",
  "clap",
@@ -2580,7 +2580,7 @@ dependencies = [
 
 [[package]]
 name = "rhizome-core"
-version = "0.1.0"
+version = "0.0.0"
 dependencies = [
  "anyhow",
  "hcl-primitives",
@@ -2599,7 +2599,7 @@ dependencies = [
 
 [[package]]
 name = "rhizome-lsp"
-version = "0.1.0"
+version = "0.0.0"
 dependencies = [
  "anyhow",
  "hcl-rs",
@@ -2615,7 +2615,7 @@ dependencies = [
 
 [[package]]
 name = "rhizome-render"
-version = "0.1.0"
+version = "0.0.0"
 dependencies = [
  "harfrust",
  "pulldown-cmark",
@@ -2630,7 +2630,7 @@ dependencies = [
 
 [[package]]
 name = "rhizome-server"
-version = "0.1.0"
+version = "0.0.0"
 dependencies = [
  "anyhow",
  "async-trait",
@@ -2664,7 +2664,7 @@ dependencies = [
 
 [[package]]
 name = "rhizome-wasm"
-version = "0.1.0"
+version = "0.0.0"
 dependencies = [
  "js-sys",
  "rhizome-core",

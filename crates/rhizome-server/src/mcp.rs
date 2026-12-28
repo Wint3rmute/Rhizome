@@ -2789,7 +2789,7 @@ fn score_json(report: &rhizome_core::ScoreReport) -> Value {
 impl ServerHandler for RhizomeMcp {
     fn get_info(&self) -> ServerConfig {
         ServerConfig::new(ServerCapabilities::builder().enable_tools().build())
-            .with_server_info(Implementation::new("rhizome", env!("CARGO_PKG_VERSION")))
+            .with_server_info(Implementation::new("rhizome", rhizome_core::VERSION))
     }
 
     fn call_tool(

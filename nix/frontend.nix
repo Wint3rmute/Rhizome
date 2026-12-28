@@ -19,8 +19,7 @@
 }:
 
 buildNpmPackage {
-  pname = "rhizome-frontend";
-  version = "0.0.1";
+  name = "rhizome-frontend";
 
   inherit src;
 

@@ -13,7 +13,9 @@ let
   # Per-commit values stay out of here: these attributes key the dependency layer.
   commonArgs = {
     pname = "rhizome";
-    version = "0.1.0";
+    # Crane requires one (it warns and invents one otherwise). Not the release
+    # number, which comes from git.
+    version = "0.0.0";
     inherit src;
     cargoVendorDir = vendorDir;
     strictDeps = true;
@@ -39,6 +41,8 @@ craneLib.buildPackage (
 
     RHIZOME_GIT_SHA = gitSha;
     RHIZOME_GIT_TAG = gitTag;
+    # What `rhizome --version` prints (rhizome-core's `VERSION`).
+    RHIZOME_VERSION = if gitTag == "" then gitSha else "${gitTag} (${gitSha})";
 
     # rhizome-server's build.rs embeds the frontend from this hardcoded path.
     preBuild = ''

@@ -11,7 +11,9 @@ let
   # Same settings as `just lint` / `just test`: dev profile (crane defaults to release).
   commonArgs = {
     pname = "rhizome";
-    version = "0.1.0";
+    # Crane requires one (it warns and invents one otherwise). Not the release
+    # number, which comes from git.
+    version = "0.0.0";
     inherit src;
     strictDeps = true;
     CARGO_PROFILE = "dev";

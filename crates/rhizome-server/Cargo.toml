@@ -1,6 +1,5 @@
 [package]
 name = "rhizome-server"
-version = "0.1.0"
 edition = "2024"
 rust-version.workspace = true
 description = "HTTP server library for the rhizome web editor (used by `rhizome web`)"

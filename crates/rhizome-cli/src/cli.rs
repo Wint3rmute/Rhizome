@@ -23,7 +23,7 @@ use crate::render::{RenderArgs, run_render};
 
 /// MBSE model checker.
 #[derive(Parser, Debug)]
-#[command(name = "rhizome", version, about = "MBSE model checker")]
+#[command(name = "rhizome", version = rhizome_core::VERSION, about = "MBSE model checker")]
 pub struct Cli {
     /// Subcommand to run (defaults to `build`).
     #[command(subcommand)]
@@ -1173,7 +1173,7 @@ fn drain_debounce(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use clap::Parser;
+    use clap::{CommandFactory, Parser};
     use std::path::PathBuf;
 
     /// Helper: path to an example directory.
@@ -1191,6 +1191,14 @@ mod tests {
     }
 
     // ── diagnostic formatting ─────────────────────────────────────────────
+
+    #[test]
+    fn version_flag_reports_the_build() {
+        assert_eq!(
+            Cli::command().render_version(),
+            format!("rhizome {}\n", rhizome_core::VERSION)
+        );
+    }
 
     #[test]
     fn format_error_no_color() {
