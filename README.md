@@ -16,7 +16,7 @@ interface.
 ## Try it out
 
 ```
-docker run -v ./rhizome_data:/data -p 3000:3000 ghcr.io/wint3rmute/rhizome:latest
+docker run -v ./rhizome_data:/data -p 3000:8080 ghcr.io/wint3rmute/rhizome:latest
 ```
 
 # Core ideas
