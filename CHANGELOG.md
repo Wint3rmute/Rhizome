@@ -5,6 +5,10 @@
 - **media**: add fiber and satellite social previews
 - **web**: resize the text editor in rich text mode too, and use the same one for Inventory docs
 
+### Fix
+
+- **cli**: show the release and commit in `rhizome --version`
+
 ### Perf
 
 - **web**: load faster from a self-hosted server by compressing the app
