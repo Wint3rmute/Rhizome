@@ -555,7 +555,10 @@ test("phone keeps the selected hop in view on opening and when layers change", a
   const homelab = await readFile("../examples/homelab/main.hcl", "utf8");
   await replaceModel(
     page,
-    homelab.replace('realized_by  = ["thinkcentre-wan"]', ""),
+    homelab
+      .replace('realized_by  = ["thinkcentre-wan"]', "")
+      // A protocol can have the name of the icon in front of it.
+      .replaceAll(/(protocol +(?:= )?)"wifi"/g, '$1"leaf"'),
   );
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto(`/projects/${id}/connections/photos/`);
@@ -573,7 +576,11 @@ test("the inspector opens the full realization, including its HCL", async ({
   page,
 }) => {
   const id = await createNewProject(page, "E2E breakdown");
-  await replaceModel(page, MODEL);
+  // A protocol can list another one twice.
+  await replaceModel(
+    page,
+    MODEL.replace('["payment"]', '["payment", "https", "https"]'),
+  );
   await page.goto(`/projects/${id}/modeling`);
   await placeInstances(page);
   await openConnection(page, "fund-transfer");
@@ -584,6 +591,7 @@ test("the inspector opens the full realization, including its HCL", async ({
   const chart = page.getByRole("region", { name: "Realization diagram" });
   await chart.getByRole("button", { name: /http-request/ }).click();
   await expect(page.getByText("https can carry payment.")).toBeVisible();
+  await expect(page.getByText("Encapsulates payment, https")).toBeVisible();
   await page.getByRole("tab", { name: "HCL" }).click();
   await expect(page.locator("pre").first()).toContainText(
     'connection "http-request"',

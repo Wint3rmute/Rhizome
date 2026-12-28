@@ -150,7 +150,7 @@
       <!-- With a single one, "can carry" below says the same. -->
       {#if protocol.encapsulates.some((name) => name !== payload)}
         <p class="text-muted">
-          Encapsulates {#each protocol.encapsulates as name, i (name)}{i
+          Encapsulates {#each new Set(protocol.encapsulates) as name, i (name)}{i
               ? ", "
               : ""}<code class="inline-code">{name}</code>{/each}
         </p>

@@ -137,7 +137,7 @@
               />
               <span class="sr-only">{cause ? "Blocker" : "Incomplete"}</span>
             {/if}
-            {#each node.traits as { icon, text, spoken, tone } (icon ?? text)}
+            {#each node.traits as { icon, text, spoken, tone }, i (i)}
               {#if icon}
                 <Icon
                   icon={builtin(icon)}
