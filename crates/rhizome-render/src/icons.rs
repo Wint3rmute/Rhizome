@@ -1,7 +1,7 @@
 //! The icons that components can have: the Lucide set of the web app.
 
 /// One line for each icon: its name and its SVG elements, on a grid of 24 by
-/// 24. Written by `web/src/rustAssets.test.ts`.
+/// 24. Written by `just assets`.
 const ICONS: &str = include_str!("../assets/icons.txt");
 
 /// What a component with an unknown icon is drawn with.

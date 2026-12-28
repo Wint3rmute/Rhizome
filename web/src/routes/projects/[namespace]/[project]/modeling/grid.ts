@@ -39,7 +39,7 @@ export interface GridGraduation {
 // per-level thickness/opacity/color here — nothing else depends on the
 // specific values, only on the ordering (finest → coarsest) and on each
 // multiple being a multiple of GRID_BASE_SPACING. Per-theme line color lives
-// in app.css (`--grid-line`); this ladder only sets the shape.
+// in design/tokens.json (`grid-line`); this ladder only sets the shape.
 export const GRID_GRADUATIONS: readonly GridGraduation[] = [
   // The design system's two-level grid (CanvasNode README): minor lines at
   // 45% of `grid-line`, major lines in `grid-line`.

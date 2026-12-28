@@ -20,9 +20,9 @@ export type ComponentColor = ColorOption | typeof DEFAULT_COLOR | (string & {});
 export type ComponentFont = FontStyle | typeof DEFAULT_FONT | (string & {});
 
 // The model palette (SPEC.md §2.3): the closed set of component colors, in
-// palette order. Each is a per-theme token in app.css (`--blue`, …), so the
-// drawn color follows the theme. They are only ever a 1px line (outline and
-// icon), never a fill, and are separate from the status colors.
+// palette order. Each is a per-theme token (`--blue`, …, in design/tokens.json),
+// so the drawn color follows the theme. They are only ever a 1px line (outline
+// and icon), never a fill, and are separate from the status colors.
 export const COLOR_OPTIONS = [
   "blue",
   "teal",

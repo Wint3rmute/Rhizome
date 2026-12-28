@@ -2,8 +2,8 @@
 
 use rhizome_core::model::MODEL_COLORS;
 
-/// One line for each colour: its name in the web app's style sheet, then its
-/// value in every theme. Written by `web/src/rustAssets.test.ts`.
+/// One line for each colour: its name in `design/tokens.json`, then its value
+/// in every theme. Written by `just assets`.
 const COLORS: &str = include_str!("../assets/colors.txt");
 
 /// The colours of a picture.

@@ -74,8 +74,8 @@ describe("buildGraduatedGridPatterns", () => {
 
   it("draws the design's two-level grid in the `grid-line` token", () => {
     // CanvasNode README: minor lines at 45% of `grid-line`, major lines in
-    // `grid-line` (`--grid-line` is per-theme in app.css, so the grid can be
-    // tuned without touching every other `--line` hairline).
+    // `grid-line` (a token of its own, so the grid can be tuned without
+    // touching every other `--line` hairline).
     const [minor, major] = buildGraduatedGridPatterns();
     expect(minor?.stroke).toBe("var(--grid-line)");
     expect(minor?.strokeOpacity).toBe(0.45);

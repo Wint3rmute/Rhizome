@@ -198,11 +198,21 @@ vrt-accept *args:
 examples-readme:
     nix run .#examples-readme
 
-# Regenerates all brand media in dependency order: logo SVGs + favicons,
-# drone screenshots, intro videos, then the social-preview video + poster.
-# The granular steps live on as Nix building blocks (`nix run .#assets`,
-# etc.) composed by the `media` script in nix/tasks.nix; this recipe is the
-# single user-facing entry point. VRT baselines are excluded: `vrt-accept`
+# Regenerates every generated asset that is no video or screenshot: the theme
+# colours of design/tokens.json (web app and Rust renderer), the renderer's
+# Lucide icons, the logo SVGs and the favicons.
+assets:
+    nix run .#assets
+
+# Tests the generators and fails when `just assets` changes anything. CI runs
+# the same check.
+assets-verify:
+    nix run .#assets-verify
+
+# Regenerates all brand media in dependency order: `assets`, drone screenshots,
+# intro videos, then the social-preview video + poster. The granular steps live
+# on as Nix building blocks (`nix run .#logo-intro`, etc.) composed by the
+# `media` script in nix/tasks.nix. VRT baselines are excluded: `vrt-accept`
 # needs human review per diff.
 media: wasm
     nix run .#media

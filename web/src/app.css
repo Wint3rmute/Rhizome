@@ -8,18 +8,20 @@
    the Netrunner landing title and navbar brand. */
 @import "@fontsource-variable/archivo/standard.css";
 @import "tailwindcss";
+@import "../assets/tokens.css";
 @plugin "@tailwindcss/typography";
 
 /* Rhizome 0.17.0 design system: https://claude.ai/artifact/TAYHihFgbF97WM5BeSaLga
-   (its tokens.json) and the repository's DESIGN.md. Keep all three in sync:
-   this file is what ships, so a value changed here is changed there too.
+   (its tokens.json) and the repository's DESIGN.md. Keep both in sync with
+   what ships: this file and the theme colours in design/tokens.json.
 
    The design tokens live under their own names (`--bg`, `--ink`, `--muted`,
    …), one block per theme, so rules copied from the design system's
-   bundle.css read them unchanged. daisyUI's two themes, still named `light`
-   and `dark` so ThemeState and theme.ts keep working, only point daisyUI's
-   slots at those tokens, as in the brand book's "Implementing it in the app"
-   table. No stock daisyUI theme is shipped. */
+   bundle.css read them unchanged. The colours are in assets/tokens.css, which
+   `just assets` writes from design/tokens.json. daisyUI's two themes, still
+   named `light` and `dark` so ThemeState and theme.ts keep working, only point
+   daisyUI's slots at those tokens, as in the brand book's "Implementing it in
+   the app" table. No stock daisyUI theme is shipped. */
 @plugin "daisyui" {
   themes: false;
 }
@@ -134,158 +136,36 @@
   --noise: 0;
 }
 
-/* Design tokens, light. Dark is also the fallback for a page without
-   data-theme, matching daisyUI's default theme above; its `:where(:root)`
-   has no specificity, so it never beats `[data-theme="light"]`. */
+/* Design tokens that are no colours. Dark is also the fallback for a page
+   without data-theme, matching daisyUI's default theme above; its
+   `:where(:root)` has no specificity, so it never beats
+   `[data-theme="light"]`. */
 [data-theme="light"] {
-  --bg: #f7f7f7;
-  --surface: #fcfcfc;
-  --sunken: #efefef;
-  --line: #e3e3e3;
-  --line-strong: #8f8f8f;
-  /* Diagram grid lines (grid.ts): darker than `line` so the canvas grid
-     reads on the near-white bg. Tune here to change only the grid. */
-  --grid-line: #d4d4d4;
-  --ink: #0d0d0d;
-  --muted: #5c5c5c;
-  --inverse: #0d0d0d;
-  --inverse-ink: #f7f7f7;
-  --accent: #0a5cff;
-  --accent-fill: #0a5cff;
-  --on-accent: #ffffff;
-  --accent-tint: #e9effc;
-  --success: #0f7a3d;
-  --success-tint: #ddf5e6;
-  --warning: #8a5300;
-  --warning-tint: #fbefd5;
-  --error: #b42318;
-  --error-tint: #fbe3e0;
-  --on-status: #0a0a0a;
-  --success-solid: #00b86b;
-  --warning-solid: #f5b02e;
-  --error-solid: #ff5a4f;
-  /* Model palette: only ever a 1px line on the diagram. */
-  --blue: #2769c6;
-  --teal: #007b87;
-  --green: #007b2a;
-  --amber: #965000;
-  --red: #b63b35;
-  --violet: #7b50b9;
-  --magenta: #a83c81;
-  --syntax-string: #1d6b62;
-  --syntax-number: #6a4fa3;
   --shadow-overlay:
     0 16px 40px -12px rgba(0, 0, 0, 0.18), 0 0 0 1px rgba(0, 0, 0, 0.04);
-  --focus-ring: 0 0 0 2px #f7f7f7, 0 0 0 4px #0a5cff;
-  /* Roles the Netrunner theme colours; here they map onto existing tokens,
-     so nothing changes in light. */
-  --chrome: #fcfcfc;
-  --on-chrome: #0d0d0d;
-  --chrome-edge: #e3e3e3;
   --chrome-edge-width: 1px;
-  --electric: #0d0d0d;
-  --on-electric: #f7f7f7;
-  --accent-fill-edge: #0a5cff;
 }
 
 :where(:root),
 [data-theme="dark"] {
-  --bg: #0a0a0a;
-  --surface: #121212;
-  --sunken: #181818;
-  --line: #232323;
-  --line-strong: #5c5c5c;
-  /* Diagram grid lines (grid.ts): Netrunner parity (`#2a2a2a`), so the dark
-     grid reads like the Netrunner one. Tune here to change only the grid. */
-  --grid-line: #2a2a2a;
-  --ink: #ededed;
-  --muted: #a3a3a3;
-  --inverse: #ededed;
-  --inverse-ink: #0a0a0a;
-  --accent: #6aa1ff;
-  --accent-fill: #2563eb;
-  --on-accent: #ffffff;
-  --accent-tint: #202938;
-  --success: #3ddc84;
-  --success-tint: #0f2a1b;
-  --warning: #f5b544;
-  --warning-tint: #2c2210;
-  --error: #ff6b5e;
-  --error-tint: #311513;
-  --on-status: #0a0a0a;
-  --success-solid: #00b86b;
-  --warning-solid: #f5b02e;
-  --error-solid: #ff5a4f;
-  --blue: #77b2ff;
-  --teal: #00cbd4;
-  --green: #68ca80;
-  --amber: #e4a339;
-  --red: #fe8c80;
-  --violet: #bf9bfc;
-  --magenta: #ef8bc5;
-  --syntax-string: #7cc9bb;
-  --syntax-number: #b8a2ee;
   --shadow-overlay:
     0 16px 40px -12px rgba(0, 0, 0, 0.7), 0 0 0 1px rgba(255, 255, 255, 0.06);
-  --focus-ring: 0 0 0 2px #0a0a0a, 0 0 0 4px #6aa1ff;
-  --chrome: #121212;
-  --on-chrome: #ededed;
-  --chrome-edge: #232323;
   --chrome-edge-width: 1px;
-  --electric: #ededed;
-  --on-electric: #0a0a0a;
-  --accent-fill-edge: #2563eb;
 }
 
-/* Design tokens, Netrunner: the opt-in third theme. Black machine housing,
-   acid lime (accent, primary, current) and electric ultramarine (the flood
-   colour for highlighted rows and hovers). Never chosen by "auto". */
+/* Netrunner: the opt-in third theme. Black machine housing, acid lime (accent,
+   primary, current) and electric ultramarine (the flood colour for highlighted
+   rows and hovers). Never chosen by "auto". */
 [data-theme="netrunner"] {
-  --bg: #0a0a0a;
-  --surface: #131313;
-  --sunken: #1c1c1c;
-  --line: #2a2a2a;
-  --line-strong: #5c5c5c;
-  /* Diagram grid lines (grid.ts): same value as `line`. Tune here to change
-     only the grid. */
-  --grid-line: #2a2a2a;
-  --ink: #f0f2ea;
-  --muted: #a3a69c;
-  --inverse: #f0f2ea;
-  --inverse-ink: #0a0a0a;
-  --accent: #c6ff00;
-  --accent-fill: #c6ff00;
-  --on-accent: #0a0a0a;
-  --accent-tint: #282f11;
-  --success: #00e070;
-  --success-tint: #0f2a1b;
-  --warning: #ffb000;
-  --warning-tint: #2c2210;
-  --error: #ff5c5c;
-  --error-tint: #311513;
-  --on-status: #0a0a0a;
-  --success-solid: #00d66b;
-  --warning-solid: #ffa800;
-  --error-solid: #ff3b3b;
-  --blue: #7c86ff;
-  --teal: #00e0e0;
-  --green: #2ef07a;
-  --amber: #ffb000;
-  --red: #ff5252;
-  --violet: #b892ff;
-  --magenta: #ff5cc8;
-  --syntax-string: #c6ff00;
-  --syntax-number: #7c86ff;
   --shadow-overlay: 6px 6px 0 0 rgba(0, 0, 0, 0.9);
-  --focus-ring: 0 0 0 2px #0a0a0a, 0 0 0 4px #c6ff00;
-  --chrome: #0a0a0a;
-  --on-chrome: #f0f2ea;
   /* The navbar's 2px acid rule. */
-  --chrome-edge: #c6ff00;
   --chrome-edge-width: 2px;
-  --electric: #2222ff;
-  --on-electric: #ffffff;
-  --accent-fill-edge: #c6ff00;
+}
+
+/* In the colours of the theme, so it is set wherever a theme is. */
+:where(:root),
+[data-theme] {
+  --focus-ring: 0 0 0 2px var(--bg), 0 0 0 4px var(--accent);
 }
 
 /* Theme-independent tokens. */

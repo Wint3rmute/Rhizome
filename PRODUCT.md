@@ -96,9 +96,10 @@ design document.
   its tokens, components and rules are not restated here (see `DESIGN.md`).
 - **Implementation:** 0.17.0 is fully implemented on `main` (unreleased):
   `web/src/app.css` carries the light, dark and Netrunner themes mapped onto
-  daisyUI, and `DESIGN.md` (with `.impeccable/design.json`) records the shipped
-  system. The artifact, `DESIGN.md` and `app.css` are kept in sync; where they
-  disagree, `app.css` is what ships, so fix the other two or change the code on
+  daisyUI, with their colours from `design/tokens.json`, and `DESIGN.md` (with
+  `.impeccable/design.json`) records the shipped system. The artifact and
+  `DESIGN.md` are kept in sync with both; where they disagree, `app.css` and
+  `tokens.json` are what ships, so fix the other two or change the code on
   purpose.
 - Name "Rhizome": portmanteau of "rizz" and the philosophical rhizome
   (connections between any elements, no fixed entry point).

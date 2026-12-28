@@ -1,6 +1,7 @@
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
+import tokens from "../../design/tokens.json";
 import {
   chromeColorFor,
   isDarkTheme,
@@ -89,11 +90,11 @@ describe("isThemeSelection", () => {
 
 describe("chromeColorFor", () => {
   it("gives each theme the design system's page ground (the `bg` token)", () => {
-    // `--bg` in app.css: the ground behind the app shell, so the toolbar
-    // reads as the same surface as the page.
-    expect(chromeColorFor("light")).toBe("#F7F7F7");
-    expect(chromeColorFor("dark")).toBe("#0A0A0A");
-    expect(chromeColorFor("netrunner")).toBe("#0A0A0A");
+    // The ground behind the app shell, so the toolbar reads as the same
+    // surface as the page.
+    for (const theme of ["light", "dark", "netrunner"] as const) {
+      expect(chromeColorFor(theme).toLowerCase()).toBe(tokens.colors.bg[theme]);
+    }
   });
 
   it("is what a browser accepts as a theme-color", () => {

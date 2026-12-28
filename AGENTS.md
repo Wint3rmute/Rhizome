@@ -19,6 +19,7 @@ specification.
 ```
 crates/              – rust source, split into subcrates
 web/                 – SvelteKit web application (the graphical frontend)
+design/tokens.json   – theme colours of the web app and the Rust renderer
 examples/            – example systems
 SPEC.md              – full Rhizome compiler specification (single file)
 SPEC/                – specification of Rhizome tooilng split by topic (cli.md, models.md, …)
@@ -119,16 +120,25 @@ name) rather than entering a devshell.
 
 ## Generated files and Git LFS
 
-- **Never hand-edit generated assets.** `just media` regenerates all brand media
-  in order: the logo SVGs (mark and lockup in `media/remotion/public/`,
-  construction drawing in `media/renders/molecule/`), the web app's copies of
-  the mark (`web/assets/logo-mark.svg`), the favicons (`web/static/favicon.svg`
-  and `favicon.ico`), the drone screenshots (`media/remotion/public/drone-*.png`)
-  and the intro + social-preview videos (`media/renders/video/`). Change
-  the generators in `media/src/` or `nix/tasks.nix`, run `just media` and commit
-  the result. CI's `assets-verify` job fails if any SVG/favicon is stale. Generated graphics live under
-  `media/renders/`; add new renders there and link to them rather than committing
-  duplicate copies. See `media/README.md` for the brandbook and build commands.
+- **Never hand-edit generated assets.** Change what they come from, run
+  `just assets` and commit the result:
+  - `design/tokens.json` has the theme colours. They become the web app's CSS
+    variables (`web/assets/tokens.css`) and the renderer's colours
+    (`crates/rhizome-render/assets/colors.txt`).
+  - `lucide-static` in `web/package.json` has the icons. The renderer gets them
+    as `crates/rhizome-render/assets/icons.txt`.
+  - The generators in `media/src/` and `nix/tasks.nix` draw the logo SVGs (mark
+    and lockup in `media/remotion/public/`, construction drawing in
+    `media/renders/molecule/`), the web app's copy of the mark
+    (`web/assets/logo-mark.svg`) and the favicons (`web/static/favicon.svg` and
+    `favicon.ico`).
+- CI runs `just assets-verify`, which tests the generators and fails if any of
+  these files is stale.
+- `just media` runs `just assets`, then regenerates the drone screenshots
+  (`media/remotion/public/drone-*.png`) and the intro + social-preview videos
+  (`media/renders/video/`). Generated graphics live under `media/renders/`; add
+  new renders there and link to them rather than committing duplicate copies.
+  See `media/README.md` for the brandbook and build commands.
 - **VRT screenshots and logo videos are Git LFS files** (`.gitattributes`). If
   the checkout has no LFS content they are small text pointers, and anything
   that reads them (`just media`, VRT) fails with errors like

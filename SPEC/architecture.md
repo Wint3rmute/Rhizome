@@ -93,8 +93,8 @@ and [connection breakdowns](frontend.md#connection-breakdown):
 The web app uses the same crate through `rhizome-wasm`: `view_scene` and
 `breakdown_sheet` give it a scene, and `draw_scene` where all of it goes, also
 while someone drags a box or a diagram animates. Its canvas paints that, as
-`Picture` does for a file. Icons and theme colours come from the web app:
-`web/src/rustAssets.test.ts` writes them to the crate's
+`Picture` does for a file. Both draw with the same icons and with the theme
+colours of `design/tokens.json`: `just assets` writes them to the crate's
 [`assets/`](../crates/rhizome-render/assets/README.md).
 
 ---

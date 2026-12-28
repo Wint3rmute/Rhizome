@@ -193,11 +193,12 @@ components:
 
 This file records the shipped design system, published as
 [Rhizome](https://claude.ai/artifact/TAYHihFgbF97WM5BeSaLga) and
-implemented in `web/src/app.css`. Where they disagree, `app.css` is what
+implemented in `web/src/app.css`, with the theme colours in
+`design/tokens.json`. Where they disagree, `app.css` and `tokens.json` are what
 ships: correct the other two, or change the code on purpose.
 
 The frontmatter holds the exact token values, with the **light** theme's
-colours. Dark and Netrunner values are in `app.css` and in
+colours. Dark and Netrunner values are in `design/tokens.json` and in
 `.impeccable/design.json` (`colorMeta.<token>.themes`).
 
 The named rules apply to every surface. A component entry lists only what is

@@ -71,10 +71,11 @@ jobs:
 
       - run: nix run .#test-web
 
-  # Generated graphics (logo SVGs, favicons) must match what the `assets` Nix
-  # script produces: regenerate them and fail if anything in the repo changed
-  # (see `assets-verify` in nix/tasks.nix). Videos and the social preview are
-  # excluded (not byte-reproducible): refresh them with `just media`.
+  # Generated assets (theme colours, the Rust renderer's icons, logo SVGs,
+  # favicons) must match what the `assets` Nix script produces: regenerate them
+  # and fail if anything in the repo changed (see `assets-verify` in
+  # nix/tasks.nix). Videos and the social preview are excluded (not
+  # byte-reproducible): refresh them with `just media`.
   assets:
     runs-on: ubuntu-latest
     steps:

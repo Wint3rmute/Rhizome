@@ -7,7 +7,7 @@ downloads and usage guidelines. Edit the sources, never the generated files.
 
 | Path | What it is |
 |---|---|
-| `src/` | Logo, favicon and social-screenshot generators (Node scripts). |
+| `src/` | Generators of the logo, the favicons, the social screenshots, and the theme colours and icons for the web app and the Rust renderer (Node scripts). |
 | `brandbook/` | The standalone brandbook site. |
 | `remotion/` | Remotion compositions: the logo intro, the social preview and the `Tutorial` composition. See the [Remotion guide](remotion/README.md). |
 | `renders/` | Generated logo/social renders (intro videos in Git LFS; the social MP4 is local-only). |
@@ -21,7 +21,9 @@ Run from the repository root:
 | Command | Purpose |
 |---|---|
 | `just brandbook` | Build the standalone site; open `out/brandbook/index.html` to preview. |
-| `just media` | Regenerate all brand media in order (SVGs, screenshots, intros, social preview). |
+| `just assets` | Regenerate the logo SVGs, the favicons and the theme colours and icons. |
+| `just assets-verify` | Test the generators and check that the files above are up to date (CI runs this). |
+| `just media` | Regenerate all brand media in order (`just assets`, screenshots, intros, social preview). |
 | `just remotion` | Preview the video compositions. See the [Remotion guide](remotion/README.md) for render commands. |
 | `just video-frames` | Record the video tutorials and compare their screenshots (CI runs this). |
 | `just video-renders` | Record and render the video tutorials into `videos/`. |
