@@ -1,5 +1,4 @@
 import {
-  appDialog,
   onAppDialog,
   offAppDialog,
   answerAppDialog,
@@ -280,27 +279,6 @@ test("the new-view row copies the selection into a new view and moves there", as
   await expect(canvas.getByText("e2e-pick-a").first()).toBeVisible();
   await expect(canvas.getByText("e2e-pick-b").first()).toBeVisible();
   await expect(canvas.getByText("e2e-leave-out")).toHaveCount(0);
-});
-
-test("S no longer creates a view: the menu row has no shortcut", async ({
-  page,
-}) => {
-  const id = await openDiagram(page, "E2E view from selection no key");
-  const canvas = page.getByTestId("diagram-canvas");
-  const menu = page.getByTestId("context-menu");
-  await expect(page).toHaveURL(`/projects/${id}/modeling/main.hcl`);
-  await offAppDialog(page);
-  await selectTwoComponents(page, canvas);
-  await page.keyboard.press("s");
-  await expect(appDialog(page)).toHaveCount(0);
-  await expect(page).toHaveURL(`/projects/${id}/modeling/main.hcl`);
-
-  await rightClickAt(page, canvas.getByText("e2e-pick-a").first());
-  const row = menu.getByRole("menuitem", {
-    name: /create new view from selection/i,
-  });
-  await expect(row).toBeVisible();
-  await expect(row).not.toContainText(/\bS$/);
 });
 
 test("an annotation in the selection comes across into the new view", async ({

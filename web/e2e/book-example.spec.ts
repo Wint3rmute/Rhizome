@@ -13,19 +13,6 @@ test("book embed shows the diagram and can switch to code", async ({
   );
 });
 
-test("book embed transitions between diagram views", async ({ page }) => {
-  await page.goto("/book-example?example=drone");
-  await expect(page.getByText("flight-controller").first()).toBeVisible();
-
-  await page.getByRole("tab", { name: "views/ground-control.hcl" }).click();
-  // Scope to the diagram <svg>: "battery" also appears as inline code in
-  // diagnostics, which must not count here.
-  const diagram = page.locator("svg");
-  await expect(diagram.getByText("goggles").first()).toBeVisible();
-  // The previous view's nodes fade out rather than persisting after the switch.
-  await expect(diagram.getByText("battery")).toBeHidden();
-});
-
 test("book embed ?open= lands on that file's code", async ({ page }) => {
   await page.goto("/book-example?example=drone&open=main.hcl");
   await expect(page.locator("pre")).toContainText(

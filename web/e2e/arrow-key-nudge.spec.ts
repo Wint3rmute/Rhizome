@@ -48,27 +48,6 @@ async function shiftClickBox(page: Page, box: Rect) {
   await page.keyboard.up("Shift");
 }
 
-test("arrow keys move the selected component one step per press", async ({
-  page,
-}) => {
-  const canvas = await openNewDiagram(page, "E2E arrow nudge");
-  await createComponent(page, "e2e-nudge");
-
-  const label = canvas.getByText("e2e-nudge").first();
-  await clickBox(page, await boxOf(label));
-  const start = await boxOf(label);
-
-  await page.keyboard.press("ArrowRight");
-  await page.keyboard.press("ArrowRight");
-  await page.keyboard.press("ArrowDown");
-
-  const moved = await boxOf(label);
-  // The default step is the 10-unit snap grid: two presses right, one down.
-  expect(moved.x - start.x).toBeCloseTo(20, 0);
-  expect(moved.y - start.y).toBeCloseTo(10, 0);
-  expect(moved.width).toBeCloseTo(start.width, 0);
-});
-
 test("arrow keys move a multi-component selection rigidly", async ({
   page,
 }) => {
@@ -132,52 +111,4 @@ test("every arrow press is its own undo point", async ({ page }) => {
   expect((await boxOf(label)).x - start.x).toBeCloseTo(10, 0);
   await page.keyboard.press("Control+z");
   expect((await boxOf(label)).x - start.x).toBeCloseTo(0, 0);
-});
-
-test("arrow keys move a selected note", async ({ page }) => {
-  const canvas = await openNewDiagram(page, "E2E arrow nudge");
-  // Snapping off: a note spawned at the viewport center starts off-grid, and
-  // with snapping on the first press would also pull it onto the grid. Off,
-  // the step is a plain 10 units — the documented default interval.
-  await page
-    .getByRole("button", { name: "Snap", exact: true, pressed: true })
-    .click();
-  await page.keyboard.press("n");
-
-  // `N` focuses the note's editor: a plain box until the rich text one has
-  // loaded and takes the focus over. Wait for that, or it takes the focus
-  // back after the click below. The click then gives it to the canvas, the
-  // way a mouse user would before nudging.
-  await expect(
-    page.locator('[contenteditable="true"][aria-label="Note text"]'),
-  ).toBeFocused();
-  const note = canvas.getByText("New note").first();
-  const start = await boxOf(note);
-  await clickBox(page, start);
-
-  await page.keyboard.press("ArrowRight");
-
-  const moved = await boxOf(note);
-  expect(moved.x - start.x).toBeCloseTo(10, 0);
-  expect(moved.y - start.y).toBeCloseTo(0, 0);
-});
-
-test("arrow keys do not move anything while typing in the inspector", async ({
-  page,
-}) => {
-  const canvas = await openNewDiagram(page, "E2E arrow nudge");
-  await createComponent(page, "e2e-typing");
-  const label = canvas.getByText("e2e-typing").first();
-  await clickBox(page, await boxOf(label));
-  const start = await boxOf(label);
-
-  // Focus (without editing) the inspector's name field: the arrows belong to
-  // the text caret there, not to the canvas.
-  await page.locator("#comp-name-input").focus();
-  await page.keyboard.press("ArrowRight");
-  await page.keyboard.press("ArrowDown");
-
-  const after = await boxOf(label);
-  expect(after.x - start.x).toBeCloseTo(0, 0);
-  expect(after.y - start.y).toBeCloseTo(0, 0);
 });

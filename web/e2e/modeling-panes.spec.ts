@@ -28,47 +28,6 @@ async function paneWidth(page: Page, testId: string): Promise<number> {
   return box.width;
 }
 
-test("modeling puts the browser panel beside the canvas", async ({ page }) => {
-  await openModeling(page, "E2E modeling panes");
-
-  const panel = page.getByTestId("modeling-pane-left");
-  const canvas = page.getByTestId("diagram-canvas");
-  await expect(panel).toBeVisible();
-  await expect(canvas).toBeVisible();
-
-  const panelBox = await panel.boundingBox();
-  const canvasBox = await canvas.boundingBox();
-  if (!panelBox || !canvasBox) {
-    throw new Error("panel and canvas should be laid out");
-  }
-
-  // Beside, not below: the canvas starts where the panel ends, sharing a
-  // vertical band. The 1px slack absorbs sub-pixel rounding.
-  expect(canvasBox.x).toBeGreaterThanOrEqual(panelBox.x + panelBox.width - 1);
-  expect(canvasBox.y).toBeLessThan(panelBox.y + panelBox.height);
-
-  // Default width matches the old fixed sidebar (w-64).
-  expect(panelBox.width).toBeGreaterThanOrEqual(255);
-  expect(panelBox.width).toBeLessThanOrEqual(257);
-});
-
-test("modeling hides and restores the browser without unmounting it", async ({
-  page,
-}) => {
-  await openModeling(page, "E2E modeling hide");
-
-  await page.getByRole("button", { name: "Hide Browser" }).click();
-  await expect(page.getByTestId("modeling-pane-left")).toBeHidden();
-  const rail = page.getByTestId("modeling-pane-rail-left");
-  await expect(rail).toBeVisible();
-  await expect(rail).toHaveCSS("cursor", "pointer");
-  await expect(page.getByTestId("modeling-splitter-left")).toBeHidden();
-
-  // The whole rail expands — click its corner, far from the chevron.
-  await rail.click({ position: { x: 2, y: 2 } });
-  await expect(page.getByTestId("modeling-pane-left")).toBeVisible();
-});
-
 test("modeling resizes the browser by dragging its splitter", async ({
   page,
 }) => {

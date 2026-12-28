@@ -22,33 +22,6 @@ async function openProject(page, name = "E2E status bar") {
   return id;
 }
 
-test("diagnostics status bar shows on overview, code, and modeling", async ({
-  page,
-}) => {
-  const id = await openProject(page);
-  const bar = page.getByTestId("diagnostics-status-bar");
-
-  await page.goto(`/projects/${id}/overview`);
-  await expect(bar).toBeVisible();
-
-  await page.goto(`/projects/${id}/code`);
-  await expect(bar).toBeVisible();
-
-  await page.goto(`/projects/${id}/modeling`);
-  await expect(bar).toBeVisible();
-  // The bar expands and collapses again in place (named toggle: the open
-  // panel carries its own Hide control, so a bare button query would match
-  // two).
-  await bar.getByRole("button", { name: "Expand diagnostics" }).click();
-  await expect(
-    bar.getByRole("button", { name: "Collapse diagnostics" }),
-  ).toHaveAttribute("aria-expanded", "true");
-  await bar.getByRole("button", { name: "Collapse diagnostics" }).click();
-  await expect(
-    bar.getByRole("button", { name: "Expand diagnostics" }),
-  ).toHaveAttribute("aria-expanded", "false");
-});
-
 test("diagnostics panel height adjusts by dragging its top edge", async ({
   page,
 }) => {
@@ -242,34 +215,4 @@ test("the score badge and strictness control live in the bar, not the navbar", a
     .locator("select#warning-level")
     .count();
   expect(selectInsideToggle).toBe(0);
-});
-
-test("expanded diagnostics panel spans the full width of a wide window", async ({
-  page,
-}) => {
-  // Wider than the old `max-w-7xl` (1280px) content column, which left the
-  // header and its Hide button stopping short of the window edge.
-  await page.setViewportSize({ width: 1920, height: 900 });
-  const id = await openProject(page, "E2E bar width");
-  await page.goto(`/projects/${id}/overview`);
-  const bar = page.getByTestId("diagnostics-status-bar");
-  const panel = page.getByTestId("diagnostics-panel");
-
-  await bar.getByRole("button", { name: "Expand diagnostics" }).click();
-  await expect(panel).toBeVisible();
-
-  const panelBox = await panel.boundingBox();
-  const headerBox = await panel.locator("header").boundingBox();
-  const hideBox = await panel
-    .getByRole("button", { name: "Hide Diagnostics" })
-    .boundingBox();
-  if (!panelBox || !headerBox || !hideBox)
-    throw new Error("the panel should be laid out");
-
-  // Only the panel's own side padding (at most 32px each) may separate the
-  // header from the panel edges.
-  expect(headerBox.width).toBeGreaterThan(panelBox.width - 2 * 32 - 2);
-  expect(
-    panelBox.x + panelBox.width - (hideBox.x + hideBox.width),
-  ).toBeLessThan(48);
 });

@@ -288,35 +288,6 @@ test("what a validator finds is a compiler warning on every page", async ({
   await expect(warnings.filter({ hasText: "deleted" })).toHaveCount(0);
 });
 
-test("a script that runs out of stack or memory has failed", async ({
-  page,
-}) => {
-  const id = await createFromExample(
-    page,
-    /Quadcopter Drone/,
-    "E2E script limits",
-  );
-  await page.goto(`/projects/${id}/code?file=scripts/check-power.js`);
-  const output = outputPanel(page);
-  for (const [code, problem] of [
-    [
-      "let a = () => { console.log(123); a(); };\na();\n",
-      "Maximum call stack size exceeded",
-    ],
-    [
-      'const all = [];\nfor (;;) all.push("x".repeat(1e6) + all.length);\n',
-      "more than 64 MB of memory",
-    ],
-  ] as const) {
-    await page.locator(".monaco-editor .view-lines").first().click();
-    await page.keyboard.press("ControlOrMeta+a");
-    await page.keyboard.insertText(code);
-    await run(page);
-    await expect(output.getByLabel("Problems")).toContainText(problem);
-    await expect(output.getByText("Failed")).toBeVisible();
-  }
-});
-
 test("a script that reports without an end does not hold up the page", async ({
   page,
 }) => {

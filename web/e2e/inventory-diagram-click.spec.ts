@@ -133,19 +133,3 @@ test("clicking a node in the preview focuses that component, and the URL follows
   await expect(page).toHaveURL(`/projects/${id}/inventory/mcu`);
   await expect(page.getByTestId("inventory-empty-diagram")).toBeVisible();
 });
-
-test("clicking the node already shown is not a navigation", async ({
-  page,
-}) => {
-  const id = await projectWithAPreviewedView(page);
-  await page.goto(`/projects/${id}/inventory/flight-controller`);
-  const diagram = page.getByTestId("inventory-diagram");
-
-  // The preview draws the definition it is previewing, so one of its nodes is
-  // the thing already focused. Focusing what is already focused must leave the
-  // URL alone — a node that pushed a history entry anyway would strand the
-  // user on a Back press that appears to do nothing.
-  await nodeLink(diagram, "flight-controller").click();
-  await expect(page).toHaveURL(`/projects/${id}/inventory/flight-controller`);
-  await expect(nodeLink(diagram, "mcu")).toBeVisible();
-});

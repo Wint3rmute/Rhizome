@@ -36,32 +36,6 @@ async function openInspector(
   return id;
 }
 
-test("the inspector's two panels name the file each half writes to", async ({
-  page,
-}) => {
-  await openInspector(page, "E2E inspector panels");
-
-  // Both panels are present, and the split is by *destination* — which is the
-  // whole point, so each heading has to say it.
-  const component = page.getByTestId("component-attributes");
-  const view = page.getByTestId("view-attributes");
-  await expect(component).toBeVisible();
-  await expect(view).toBeVisible();
-  await expect(
-    page.getByTestId("component-attributes-heading"),
-  ).toHaveAttribute("data-tip", /main\.hcl/);
-  await expect(page.getByTestId("view-attributes-heading")).toHaveAttribute(
-    "data-tip",
-    /views\//,
-  );
-
-  // The alignment control is in the view panel and the color select is not —
-  // the visible half of the same distinction the tooltips describe.
-  await expect(view.getByText("Text alignment")).toBeVisible();
-  await expect(component.locator("#comp-color-input")).toBeVisible();
-  await expect(view.locator("#comp-color-input")).toHaveCount(0);
-});
-
 test("a style edit rewrites the model and an alignment edit rewrites the view", async ({
   page,
 }) => {

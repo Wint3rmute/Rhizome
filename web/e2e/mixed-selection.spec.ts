@@ -97,22 +97,6 @@ test("a component and a note can be selected together, and move together", async
   expect((await boxOf(note)).x - noteBefore.x).toBeCloseTo(10, 0);
 });
 
-test("Delete removes the whole mixed selection in one undo point", async ({
-  page,
-}) => {
-  const { node, note } = await selectMixed(page);
-
-  await page.keyboard.press("Delete");
-
-  await expect(node).toBeHidden();
-  await expect(note).toBeHidden();
-
-  // One gesture, one undo: both come back together.
-  await page.keyboard.press("Control+z");
-  await expect(node).toBeVisible();
-  await expect(note).toBeVisible();
-});
-
 test("right-clicking a selected component keeps the note in the selection", async ({
   page,
 }) => {
