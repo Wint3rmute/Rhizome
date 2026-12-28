@@ -2216,8 +2216,7 @@
   };
 
   function onDiagramKeyDown(event: KeyboardEvent) {
-    if (event.defaultPrevented || document.querySelector(":popover-open"))
-      return;
+    if (event.defaultPrevented) return;
     handleShortcut(
       event,
       "modeling",

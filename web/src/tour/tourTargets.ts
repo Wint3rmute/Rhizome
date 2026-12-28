@@ -34,7 +34,7 @@ export const TOUR_TARGETS = {
   /** Modeling browser and inspector. */
   diagramSidebar: "diagrams-sidebar",
   diagramInspector: "diagrams-inspector",
-  /** Inventory filter tabs (above the list). */
+  /** Inventory browser or its restore rail. */
   inventory: "inventory-list",
   /** Editor pane header (shows the open file). */
   editor: "editor-pane",
