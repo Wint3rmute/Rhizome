@@ -70,41 +70,27 @@
       {/if}
     </p>
   </section>
-  <section>
-    <h2 class="panel-section-title mb-2">Declared endpoints</h2>
-    {#each ["from", "to"] as const as side (side)}
-      {const port = $derived(graph.endpoint(entry, side))}
-      <div class="flex gap-2 mb-1.5">
-        <span class="w-9 shrink-0 text-muted capitalize">{side}</span>
-        <div>
-          <code class="inline-code">
-            {keyWithinRoot(entry[side])}/{port?.label}
+  {#each ["from", "to"] as const as side (side)}
+    {const port = $derived(graph.endpoint(entry, side))}
+    {const junction = $derived(graph.keys[selected[side]])}
+    {#if !port?.protocol || port.inferredFrom || (selected.parent && junction && junction !== entry[side])}
+      <p class="text-muted">
+        <code class="inline-code">
+          {keyWithinRoot(entry[side])}/{port?.label}
+        </code>
+        {#if !port?.protocol}· No protocol{/if}
+        {#if port?.inferredFrom}
+          · Inherited from <code class="inline-code">
+            {port.inferredFrom.owner}/{port.inferredFrom.port}
           </code>
-          <span class="text-muted">
-            · {#if port?.protocol}<code class="inline-code">
-                {port.protocol}
-              </code>{:else}No protocol{/if}{port?.roleRaw
-              ? " · " + port.role
-              : ""}
-          </span>
-          {#if port?.inferredFrom}
-            <p class="text-muted">
-              Inherited from <code class="inline-code">
-                {port.inferredFrom.owner}/{port.inferredFrom.port}
-              </code>
-            </p>
-          {/if}
-          {#if selected.parent && graph.keys[selected[side]] !== entry[side]}
-            <p class="text-muted">
-              Meets at <code class="inline-code">
-                {keyWithinRoot(graph.keys[selected[side]] ?? "")}
-              </code> in this route
-            </p>
-          {/if}
-        </div>
-      </div>
-    {/each}
-  </section>
+        {/if}
+        {#if selected.parent && junction && junction !== entry[side]}
+          · Meets at <code class="inline-code">{keyWithinRoot(junction)}</code> in
+          this route
+        {/if}
+      </p>
+    {/if}
+  {/each}
   <section class="space-y-1">
     {#if selected.parent}
       {#if selected.compatible === undefined}

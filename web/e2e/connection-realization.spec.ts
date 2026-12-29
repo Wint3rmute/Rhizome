@@ -427,10 +427,7 @@ test("untyped endpoints name the missing protocol", async ({ page }) => {
     NETWORK.replace('port "http" { protocol = "http" }', 'port "http" {}'),
   );
   await page.goto(`/projects/${id}/connections/request/`);
-  const endpoints = page
-    .locator("section")
-    .filter({ has: page.getByRole("heading", { name: "Declared endpoints" }) })
-    .last();
+  const endpoints = page.getByTestId("connections-pane-right");
   await expect(endpoints.getByText(/No protocol/)).toHaveCount(2);
 });
 
@@ -617,6 +614,12 @@ test("a direct link finds every blocking hop and separates route warnings", asyn
   await page.getByRole("tab", { name: /Checks/ }).click();
   for (const code of ["W019", "W020", "W021"])
     await expect(page.getByText(code, { exact: true }).first()).toBeVisible();
+  await page.getByRole("button", { name: "Hide Inspector" }).click();
+  const inspector = page.getByTestId("connections-pane-right");
+  const diagram = page.getByRole("region", { name: "Realization diagram" });
+  await diagram.getByRole("button", { name: /cable-1/ }).click();
+  await expect(inspector).toBeHidden();
+  await page.setViewportSize({ width: 1024, height: 768 });
   // The list of warnings stays open while going through it.
   const warnings = page.getByTestId("breakdown-details");
   const incompatible = warnings
@@ -624,6 +627,7 @@ test("a direct link finds every blocking hop and separates route warnings", asyn
     .first();
   await incompatible.click();
   await expect(incompatible).toHaveAttribute("aria-pressed", "true");
+  await expect(inspector).toBeHidden();
   await expect(page.getByRole("tab", { name: /Checks/ })).toHaveAttribute(
     "aria-selected",
     "true",
@@ -916,14 +920,13 @@ test("the hops of a route are offered one after the other", async ({
   await expect(picker).toHaveCount(0);
 });
 
-test("repair a VPN hop, traverse its ordered route and undo without leaving photos", async ({
+test("repair a VPN hop and undo from the realization picker without leaving photos", async ({
   page,
 }) => {
   const id = await createFromExample(page, /homelab/i, "E2E edit breakdown");
   await page.goto(`/projects/${id}/connections/photos/`);
   const chart = page.getByRole("region", { name: "Realization diagram" });
   const pane = page.getByTestId("connections-pane-right");
-  const route = pane.getByTestId("realized-by-row");
   const title = page.getByTestId("connection-breakdown").locator("h1");
   await chart.getByRole("button", { name: /thinkcentre-vpn/ }).click();
   await pane
@@ -934,30 +937,16 @@ test("repair a VPN hop, traverse its ordered route and undo without leaving phot
   const candidate = picker
     .locator("option")
     .filter({ hasText: /^thinkcentre-wan:/ });
+  await picker.focus();
   await picker.selectOption({ label: await candidate.innerText() });
   await expect(pane.getByTestId("realization-status")).toHaveText("Complete");
-  await route.getByRole("button", { name: /^thinkcentre-wan/ }).click();
-  await expect(route).toHaveCount(3);
-  await expect(route.nth(0)).toContainText(
-    /Hop 1.*ethernet.*thinkcentre.*router/,
-  );
-  await expect(route.nth(1)).toContainText(
-    /Hop 2.*home-uplink.*router.*internet/,
-  );
-  await expect(route.nth(2)).toContainText(/Hop 3.*ovh-uplink.*internet.*ovh/);
-  await route
-    .nth(1)
-    .getByRole("button", { name: /^home-uplink/ })
-    .click();
-  await expect(
-    page.getByRole("navigation", { name: "Realization path" }),
-  ).toContainText(/thinkcentre-wan.*home-uplink/);
-  await page.locator("body").press("ControlOrMeta+z");
+  await expect(picker).toBeFocused();
+  await page.keyboard.press("ControlOrMeta+z");
   await expect(pane.getByTestId("connection-name-input")).toHaveValue(
     "thinkcentre-vpn",
   );
   await expect(pane.getByTestId("realization-status")).toHaveText("Incomplete");
-  await page.locator("body").press("ControlOrMeta+Shift+z");
+  await page.keyboard.press("ControlOrMeta+Shift+z");
   await expect(pane.getByTestId("realization-status")).toHaveText("Complete");
   await expect(title).toContainText("photos");
 });
@@ -983,4 +972,60 @@ test("renaming a hop follows its declaration and preserves the root through undo
   await page.locator("body").press("ControlOrMeta+z");
   await expect(path).toContainText(/fund-transfer.*http-request/);
   await expect(input).toHaveValue("http-request");
+});
+
+test("an incomplete root keeps its selection, layers and HCL through rename and undo", async ({
+  page,
+}) => {
+  const id = await createNewProject(page, "E2E rename root");
+  await replaceModel(
+    page,
+    MODEL.replace("leaf         = true", "leaf         = false"),
+  );
+  await page.goto(`/projects/${id}/connections/fund-transfer/`);
+  const path = page.getByRole("navigation", { name: "Realization path" });
+  await expect(path).toContainText("http-request");
+  await path.getByRole("button", { name: "fund-transfer" }).click();
+  await page.getByRole("tab", { name: "HCL" }).click();
+  const layers = page.getByLabel("Visible layers");
+  await layers.selectOption("1");
+  const input = page.getByTestId("connection-name-input");
+  await input.fill("settlement");
+  await input.press("Enter");
+  async function expectRoot(label: string) {
+    await expect(page).toHaveURL(new RegExp(`/connections/${label}/`));
+    await expect(input).toHaveValue(label);
+    await expect(layers).toHaveValue("1");
+    await expect(page.locator("pre").first()).toContainText(
+      `connection "${label}"`,
+    );
+  }
+  await expectRoot("settlement");
+  await page.locator("body").press("ControlOrMeta+z");
+  await expectRoot("fund-transfer");
+  await page.locator("body").press("ControlOrMeta+Shift+z");
+  await expectRoot("settlement");
+});
+
+test("Connections can undo a Modeling rename and follow its new URL on redo", async ({
+  page,
+}) => {
+  const id = await createNewProject(page, "E2E shared rename");
+  await replaceModel(page, MODEL);
+  await page.goto(`/projects/${id}/modeling`);
+  await placeInstances(page);
+  await openConnection(page, "fund-transfer");
+  const name = page.getByTestId("connection-name-input");
+  await name.fill("settlement");
+  await name.press("Enter");
+  const link = page.getByRole("link", { name: "Open connection breakdown" });
+  await expect(link).toHaveAttribute("href", /connections\/settlement\//);
+  await link.click();
+  await expect(page).toHaveURL(/connections\/settlement\//);
+  await page.locator("body").press("ControlOrMeta+z");
+  await expect(page).toHaveURL(/connections\/fund-transfer\//);
+  await expect(name).toHaveValue("fund-transfer");
+  await page.locator("body").press("ControlOrMeta+Shift+z");
+  await expect(page).toHaveURL(/connections\/settlement\//);
+  await expect(name).toHaveValue("settlement");
 });

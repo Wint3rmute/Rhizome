@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { SvelteMap } from "svelte/reactivity";
   import { declaration_blocks } from "rhizome";
   import DiagnosticRow from "../../../../../components/DiagnosticRow.svelte";
   import EmptyHint from "../../../../../components/EmptyHint.svelte";
@@ -46,7 +47,14 @@
   // The diagram glides from one connection to the next, so this component
   // stays when the connection changes. What was chosen for the last one goes:
   // these start over then, and only then, not when the model is recompiled.
-  const connection = $derived(connectionRefKey(root.ref));
+  // A rename keeps the same logical selection while the old and new
+  // compilations refer to it by different scoped labels.
+  const aliases = new SvelteMap<string, string>();
+  function identity(node: Occurrence) {
+    const key = connectionRefKey(node.entry.ref);
+    return aliases.get(key) ?? key;
+  }
+  const connection = $derived(identity(graph.root));
   function perConnection<T>(initial: T): T {
     void connection;
     return initial;
@@ -88,15 +96,14 @@
     if (!choice) return graph.blockers[0] ?? graph.root;
     let node = graph.root;
     for (const key of choice) {
-      const child = node.children.find(
-        (c) => connectionRefKey(c.entry.ref) === key,
-      );
+      const child = node.children.find((c) => identity(c) === key);
       if (!child) break;
       node = child;
     }
     return node;
   });
   const trail = $derived(ancestry(selected));
+  const selection = $derived(JSON.stringify(trail.map(identity)));
   // The selected hop ends the path. Show that end when the path is too long.
   let path: HTMLElement;
   $effect(() => {
@@ -109,9 +116,7 @@
   const protocol = $derived(graph.protocols.get(selected.entry.protocol ?? ""));
 
   function remember(node: Occurrence) {
-    choice = ancestry(node)
-      .slice(1)
-      .map((n) => connectionRefKey(n.entry.ref));
+    choice = ancestry(node).slice(1).map(identity);
   }
   function select(node: Occurrence) {
     reveal(node);
@@ -131,7 +136,7 @@
     if (!choice) remember(selected);
   });
   export function renamed(before: string, after: string) {
-    if (choice) choice = choice.map((key) => (key === before ? after : key));
+    aliases.set(after, aliases.get(before) ?? before);
   }
 </script>
 
@@ -144,6 +149,7 @@
 >
   {#snippet right()}
     <HopInspector
+      {selection}
       {projectId}
       {graph}
       {selected}
@@ -214,6 +220,8 @@
       </div>
     </header>
     <RealizationDiagram
+      root={connection}
+      {selection}
       preview={preview && graph.hops.get(preview.id) === preview
         ? preview
         : undefined}
@@ -257,7 +265,7 @@
                 : 'text-muted'}"
               aria-current={item === selected ? "true" : undefined}
               title={pathOf(item.entry)}
-              onclick={() => select(item)}
+              onclick={() => reveal(item)}
             >
               {item.entry.ref.label}
             </button>
@@ -324,9 +332,7 @@
               class="wrap-anywhere {node === selected ? 'font-bold' : 'link'}"
               type="button"
               aria-current={node === selected ? "true" : undefined}
-              onclick={() => {
-                select(node);
-              }}
+              onclick={() => reveal(node)}
             >
               <code class="inline-code">{pathOf(node.entry)}</code>
             </button>
@@ -358,7 +364,7 @@
                   href: codeHref(projectId, check.line),
                 }}
                 selected={check.node === selected}
-                onselect={() => select(check.node)}
+                onselect={() => reveal(check.node)}
               />
             {/each}
           </ul>

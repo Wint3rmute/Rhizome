@@ -23,6 +23,14 @@ export class ConnectionRename {
     readonly before: ConnectionRef,
     readonly after: ConnectionRef,
   ) {}
+
+  static from(op: ModelMutationOp) {
+    if (op.kind !== "rename_connection") return undefined;
+    return new ConnectionRename(
+      { scopePath: op.scopePath, label: op.label },
+      { scopePath: op.scopePath, label: op.newLabel },
+    );
+  }
 }
 
 export async function editConnection(
@@ -43,11 +51,7 @@ export async function editConnection(
       if (info instanceof ConnectionRename)
         rename = undo ? new ConnectionRename(info.after, info.before) : info;
     } else {
-      if (op.kind === "rename_connection")
-        rename = new ConnectionRename(
-          { scopePath: op.scopePath, label: op.label },
-          { scopePath: op.scopePath, label: op.newLabel },
-        );
+      rename = ConnectionRename.from(op);
       const applied = await history.execute(
         fileTransaction({
           fs,

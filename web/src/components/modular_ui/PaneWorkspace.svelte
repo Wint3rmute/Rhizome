@@ -76,7 +76,8 @@
   export function closeDrawer() {
     if (drawer) toggle(drawer, false);
   }
-  export function inspect() {
+  export function inspect(drawerOnly = false) {
+    if (drawerOnly && !fit.compact) return;
     if (rightTitle && hidden("right")) toggle("right", true);
   }
   $effect(() => {

@@ -32,7 +32,7 @@
   const panes = createPaneLayout({ key: "rhizome-connections-layout:v1" });
   let workspace: PaneWorkspace;
   export function inspect() {
-    workspace.inspect();
+    workspace.inspect(true);
   }
   export function closeDrawer() {
     workspace.closeDrawer();
