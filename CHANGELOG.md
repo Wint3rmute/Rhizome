@@ -16,6 +16,11 @@
 - **web**: keep a view file that has a syntax error instead of emptying it
 - **cli**: show the release and commit in `rhizome --version`
 
+### Refactor
+
+- **web**: use one timeline for all connection realizations
+- **web**: share undoable model edits between Inventory and Connections
+
 ### Perf
 
 - **web**: load faster from a self-hosted server by compressing the app
