@@ -2,7 +2,7 @@
 //!
 //! Exposes tools over the MCP Streamable HTTP transport, mounted at
 //! `/mcp` by [`crate::server::app`]: `fetch_projects`, `list_files`,
-//! `read_file`, `check_project`, the step-2 structural mutation tools, and
+//! `read_file`, `check_project`, `render_diagram`, the step-2 structural mutation tools, and
 //! the generic `create_file` + `edit_file` file tools. Reads only touch the
 //! data dir; mutations load the project's single primary file (`main.hcl`),
 //! apply one `rhizome_core::ModelOp` through `mutate_to_hcl`, and write the
@@ -30,6 +30,9 @@
 use std::future::Future;
 use std::sync::Arc;
 
+use base64::Engine as _;
+use rhizome_render::diagram::{self, Diagram};
+use rhizome_render::{Drawing, Look, Picture, PictureError, Theme};
 use rmcp::handler::server::router::tool::ToolRouter;
 use rmcp::handler::server::tool::ToolCallContext;
 use rmcp::handler::server::wrapper::Parameters;
@@ -277,6 +280,10 @@ const READ_FILE_MAX_LIMIT: usize = 500;
 /// read whole into memory just to return a window of lines.
 const READ_FILE_MAX_BYTES: u64 = 4 * 1024 * 1024;
 
+/// The longest side of a `render_diagram` image, in pixels: models shrink
+/// larger ones anyway.
+const MAX_DIAGRAM_SIDE: u16 = 2000;
+
 /// Revisions `list_revisions` lists unless asked for another count.
 const MCP_REVISION_PAGE: i64 = 20;
 
@@ -335,6 +342,22 @@ struct CheckProjectParams {
     /// The project id as returned by `fetch_projects`.
     #[schemars(length(min = 1))]
     project: String,
+    /// The past state to read, if any.
+    #[serde(flatten)]
+    at: PastStateArgs,
+}
+
+/// Arguments accepted by the `render_diagram` tool.
+#[derive(Debug, serde::Deserialize, schemars::JsonSchema)]
+struct RenderDiagramParams {
+    /// The project id as returned by `fetch_projects`.
+    #[schemars(length(min = 1))]
+    project: String,
+    /// The label of the view to draw (`view "<label>"` in `views/*.hcl`).
+    view: Option<String>,
+    /// The connection to draw the breakdown of: its label, or its whole path
+    /// when several have that label.
+    connection: Option<String>,
     /// The past state to read, if any.
     #[serde(flatten)]
     at: PastStateArgs,
@@ -1330,6 +1353,65 @@ impl RhizomeMcp {
                 Ok(tool_error("failed to encode result"))
             }
         }
+    }
+
+    /// Draws a view or a connection breakdown as a PNG image.
+    #[tool(
+        name = "render_diagram",
+        title = "Render diagram",
+        annotations(title = "Render diagram", read_only_hint = true),
+        description = "Returns a PNG image of a saved view (`view`: its label) or of the breakdown of a connection (`connection`: its label or path); with neither, the error lists the views. A view draws only what it places: add a `node \"<system>/<instance>\"` block with `x` and `y` to its `views/*.hcl` file for each missing component. Needs a project without errors."
+    )]
+    async fn render_diagram(
+        &self,
+        params: Parameters<RenderDiagramParams>,
+    ) -> Result<CallToolResult, ErrorData> {
+        let RenderDiagramParams {
+            project,
+            view,
+            connection,
+            at,
+        } = params.0;
+        let address = match parse_project(&project) {
+            Ok(address) => address,
+            Err(message) => return Ok(tool_error(message)),
+        };
+        let past = match self.past_state(&address, &project, at).await {
+            Ok(past) => past,
+            Err(refused) => return Ok(*refused),
+        };
+        let (sources, version) = if let Some(past) = &past {
+            (past_sources(past), past.snapshot.version.clone())
+        } else {
+            match self.head_sources(&address, &project).await {
+                Ok(head) => head,
+                Err(refused) => return Ok(*refused),
+            }
+        };
+        // Compiling and drawing are CPU-bound: off the async workers.
+        let drawn = tokio::task::spawn_blocking(move || {
+            draw_diagram(&sources, view.as_deref(), connection.as_deref())
+        })
+        .await;
+        let (title, png) = match drawn {
+            Ok(Ok(drawn)) => drawn,
+            Ok(Err(refused)) => return Ok(*refused),
+            Err(err) => {
+                tracing::error!(?err, "render_diagram: drawing task failed");
+                return Ok(tool_error("failed to draw the diagram"));
+            }
+        };
+        let mut payload = serde_json::Map::new();
+        payload.insert("title".to_owned(), Value::String(title));
+        payload.extend(lock_state(self.store.as_ref(), &address, version));
+        if let Some(past) = &past {
+            payload.extend(past_fields(past));
+        }
+        let png = base64::engine::general_purpose::STANDARD.encode(png);
+        Ok(CallToolResult::success(vec![
+            ContentBlock::image(png, "image/png"),
+            ContentBlock::text(Value::Object(payload).to_string()),
+        ]))
     }
 
     /// Lists a page of one project's revisions, newest first.
@@ -2594,6 +2676,59 @@ fn past_sources(past: &PastSnapshot) -> Vec<rhizome_core::Source> {
         .collect()
 }
 
+/// The title and PNG file of the view or the connection breakdown that
+/// `render_diagram` was asked for, or the tool error to answer with.
+fn draw_diagram(
+    sources: &[rhizome_core::Source],
+    view: Option<&str>,
+    connection: Option<&str>,
+) -> Result<(String, Vec<u8>), Box<CallToolResult>> {
+    let refused = |message: String| Box::new(tool_error(message));
+    let compiled = rhizome_core::compile(sources);
+    let errors: Vec<Value> = compiled
+        .diagnostics
+        .iter()
+        .filter(|diagnostic| diagnostic.is_error())
+        .map(diagnostic_json)
+        .collect();
+    let model = match &compiled.model {
+        Some(model) if errors.is_empty() => model,
+        _ => return Err(refused(json!({ "diagnostics": errors }).to_string())),
+    };
+    let views = diagram::views(sources).map_err(|err| refused(err.to_string()))?;
+    let chosen = match (view, connection) {
+        (Some(label), None) => diagram::find_view(&views, label)
+            .map(|view| Diagram::of_view(model, view))
+            .map_err(|err| refused(err.to_string()))?,
+        (None, Some(name)) => {
+            Diagram::of_connection(model, name).map_err(|err| refused(err.to_string()))?
+        }
+        _ => {
+            let labels: Vec<&str> = views.iter().map(|view| view.label.as_str()).collect();
+            return Err(refused(format!(
+                "pass either `view` or `connection`; views: `{}`",
+                labels.join("`, `")
+            )));
+        }
+    };
+    if chosen.scene.nodes.is_empty() {
+        return Err(refused(format!(
+            "`{}` places no components: add a `node` block for each to its `views/*.hcl` file",
+            chosen.label
+        )));
+    }
+    let look = Look {
+        theme: Theme::Light,
+        grid: false,
+    };
+    let png = Drawing::of(&chosen.scene)
+        .map_err(PictureError::from)
+        .and_then(|drawing| Picture::new(chosen.title, &drawing, look))
+        .and_then(|picture| picture.png_within(MAX_DIAGRAM_SIDE))
+        .map_err(|err| refused(format!("cannot draw `{}`: {err}", chosen.label)))?;
+    Ok((chosen.title.to_owned(), png))
+}
+
 /// A tool-level failure: reported to the client as `isError`, not as a
 /// protocol error, so the model can see it and the session stays usable.
 fn tool_error(message: impl Into<String>) -> CallToolResult {
@@ -2607,7 +2742,7 @@ fn tool_error(message: impl Into<String>) -> CallToolResult {
 ///
 /// Structured fields: `tool` (tool name), `project` (the `project` argument,
 /// "" when the tool takes none), `target` (the acted-on `path` / `scopePath`
-/// / `label` argument, "" when none), `outcome` (`ok` | `refused` | `error`),
+/// / `label` / `view` / `connection` argument, "" when none), `outcome` (`ok` | `refused` | `error`),
 /// `elapsed_ms`, `codes` (comma-joined diagnostic codes from a refused
 /// payload, "" otherwise), `version` / `total_lines` (file-write size
 /// signals from a successful file payload, "" / 0 when absent — never file
@@ -2623,7 +2758,7 @@ fn log_tool_call(
         .and_then(serde_json::Value::as_str)
         .unwrap_or("");
     let mut target = "";
-    for key in ["path", "scopePath", "label"] {
+    for key in ["path", "scopePath", "label", "view", "connection"] {
         if let Some(value) = arguments
             .and_then(|args| args.get(key))
             .and_then(serde_json::Value::as_str)
@@ -3417,6 +3552,7 @@ mod tests {
                 "rename_port",
                 "rename_protocol",
                 "rename_system",
+                "render_diagram",
                 "reparent_instance",
                 "reverse_connection",
                 "update_component",
@@ -3459,7 +3595,7 @@ mod tests {
         assert_eq!(status, StatusCode::OK);
         let payload = payload.expect("tools/list must reply");
         let tools = payload["result"]["tools"].as_array().unwrap();
-        assert_eq!(tools.len(), 31, "all tools must be listed: {tools:?}");
+        assert_eq!(tools.len(), 32, "all tools must be listed: {tools:?}");
 
         // (name, expect_read_only, expect_destructive).
         let expectations = [
@@ -3467,6 +3603,7 @@ mod tests {
             ("list_files", true, None),
             ("read_file", true, None),
             ("check_project", true, None),
+            ("render_diagram", true, None),
             ("list_revisions", true, None),
             ("list_baselines", true, None),
             ("add_system", false, Some(false)),
@@ -3539,7 +3676,7 @@ mod tests {
         assert_eq!(status, StatusCode::OK);
         let payload = payload.expect("tools/list must reply");
         let tools = payload["result"]["tools"].as_array().unwrap();
-        assert_eq!(tools.len(), 31);
+        assert_eq!(tools.len(), 32);
 
         let mut total = 0usize;
         let mut by_name = std::collections::HashMap::new();
@@ -3577,10 +3714,10 @@ mod tests {
         }
         // ~12.5k before the trim, which cut it by 30% (< 8750). The budget
         // since grows only by the short `rename_system`, `rename_protocol`
-        // and `reverse_connection` descriptions, and the history reads
-        // `list_revisions` and `list_baselines`.
+        // and `reverse_connection` descriptions, the history reads
+        // `list_revisions` and `list_baselines`, and `render_diagram`.
         assert!(
-            total < 9900,
+            total < 10300,
             "total description chars must stay trimmed (was ~12.5k), got {total}"
         );
 
@@ -3961,6 +4098,89 @@ mod tests {
                 json!(true),
                 "{bad}: {payload}"
             );
+        }
+    }
+
+    /// Calls `render_diagram` and returns the decoded PNG and the text beside
+    /// it.
+    async fn render_diagram(app: &Router, arguments: Value) -> (Vec<u8>, Value) {
+        use base64::Engine as _;
+        let session = handshake(app).await;
+        let payload = call_tool(app, &session, 70, "render_diagram", arguments).await;
+        assert_ne!(payload["result"]["isError"], json!(true), "{payload}");
+        let image = &payload["result"]["content"][0];
+        assert_eq!(image["type"], json!("image"), "{payload}");
+        assert_eq!(image["mimeType"], json!("image/png"));
+        let png = base64::engine::general_purpose::STANDARD
+            .decode(image["data"].as_str().unwrap())
+            .unwrap();
+        assert!(png.starts_with(b"\x89PNG"), "not a PNG file");
+        let text = payload["result"]["content"][1]["text"].as_str().unwrap();
+        (png, serde_json::from_str(text).unwrap())
+    }
+
+    #[tokio::test]
+    async fn tools_call_render_diagram_pictures_views_and_breakdowns() {
+        let examples = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../examples");
+        if !examples.is_dir() {
+            return; // examples/ is not part of a published crate
+        }
+        let app = app(examples);
+
+        let (view, text) =
+            render_diagram(&app, json!({ "project": "local/drone", "view": "drone" })).await;
+        assert_eq!(text["title"], json!("Top-level drone architecture"));
+        assert!(text["version"].is_string());
+
+        let (breakdown, _) = render_diagram(
+            &app,
+            json!({ "project": "local/drone", "connection": "quadcopter/drone/video-feed" }),
+        )
+        .await;
+        assert_ne!(view, breakdown);
+    }
+
+    #[tokio::test]
+    async fn tools_call_render_diagram_says_why_there_is_no_picture() {
+        let tmp = tempfile::tempdir().unwrap();
+        write_broken_project(tmp.path());
+        write_mutation_project(tmp.path());
+        std::fs::create_dir(tmp.path().join("demo/views")).unwrap();
+        std::fs::write(
+            tmp.path().join("demo/views/main.hcl"),
+            "view \"main\" {\n  system = \"demo\"\n}\n",
+        )
+        .unwrap();
+        let app = app(tmp.path().to_path_buf());
+        let session = handshake(&app).await;
+
+        for (arguments, reason) in [
+            (json!({ "project": "local/demo" }), "views: `main`"),
+            (
+                json!({ "project": "local/demo", "view": "main", "connection": "c" }),
+                "either",
+            ),
+            (
+                json!({ "project": "local/demo", "view": "mian" }),
+                "no view is called `mian`, only `main`",
+            ),
+            (
+                json!({ "project": "local/demo", "view": "main" }),
+                "places no components",
+            ),
+            (
+                json!({ "project": "local/demo", "connection": "c" }),
+                "no connection is called `c`",
+            ),
+            (json!({ "project": "local/broken", "view": "main" }), "E0"),
+            (
+                json!({ "project": "local/ghost", "view": "main" }),
+                "unknown project",
+            ),
+        ] {
+            let payload = call_tool(&app, &session, 71, "render_diagram", arguments.clone()).await;
+            let message = tool_error_text(&payload);
+            assert!(message.contains(reason), "{arguments}: {message}");
         }
     }
 

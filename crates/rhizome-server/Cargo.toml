@@ -18,6 +18,8 @@ anyhow = "1"
 async-trait = "0.1"
 # `ws`: the live-update socket (`/api/live`).
 axum = { version = "0.8", features = ["ws"] }
+# Already in the graph through rmcp: MCP carries pictures as base64.
+base64 = "0.22"
 # Already in the graph through rand/uuid: session tokens (`sessions`).
 getrandom = "0.4"
 mime_guess = "2"
@@ -32,6 +34,8 @@ percent-encoding = "2"
 # platform's trust store.
 reqwest = { version = "0.13", default-features = false, features = ["rustls"] }
 rhizome-core = { path = "../rhizome-core" }
+# The pictures of `render_diagram`; already in the binary through `rhizome render`.
+rhizome-render = { path = "../rhizome-render", features = ["pictures"] }
 rmcp = { version = "3.9", default-features = false, features = ["macros", "server", "transport-streamable-http-server"] }
 rust-embed = { version = "8", features = ["interpolate-folder-path"] }
 

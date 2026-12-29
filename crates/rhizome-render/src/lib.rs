@@ -6,6 +6,7 @@
 //! writes them as an SVG or PNG file.
 
 pub mod breakdown;
+pub mod diagram;
 pub mod drawing;
 pub mod geometry;
 mod markdown;
@@ -31,6 +32,7 @@ pub mod text;
 mod theme;
 
 pub use breakdown::Breakdown;
+pub use diagram::{Diagram, DiagramError};
 pub use drawing::Drawing;
 pub use notes::NoteDrawing;
 pub use scene::Scene;

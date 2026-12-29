@@ -474,7 +474,13 @@ internet.
   the edits are credited to the token's owner and marked as an agent's,
   shown as "<name> via <client>", where the client is the name it gave in
   `initialize`. In folder mode there are no tokens: MCP sessions write as
-  `AI`. In database mode `list_files`, `read_file` and `check_project`
+  `AI`. `render_diagram` answers with a PNG image of one view (`view`, its
+  label) or of one connection breakdown (`connection`, its label or path),
+  drawn as `rhizome render` draws it, in the light theme without the grid, at
+  one pixel per canvas unit or fewer to keep both sides within 2000 pixels.
+  A project with errors, and a view that places no components, answer with a
+  tool error. In database mode `list_files`, `read_file`, `check_project` and
+  `render_diagram`
   take an optional `revision` or `baseline` to read the project as it was
   then, and `list_revisions` and `list_baselines` list them.
 - `GET /*` — the embedded SPA frontend (falls back to the shell for client-side
