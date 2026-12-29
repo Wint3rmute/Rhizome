@@ -1,7 +1,11 @@
 import type { Meta, StoryObj } from "@storybook/svelte";
 import { expect, fireEvent, userEvent, waitFor, within } from "storybook/test";
-import { setCinematicEnabled } from "../../../../../CinematicState.svelte";
+import {
+  CINEMATIC_STORAGE_KEY,
+  setCinematicEnabled,
+} from "../../../../../CinematicState.svelte";
 import { storyProject } from "../../../../../storyProject";
+import { storedOnlyHere } from "../../../../../storyStorage";
 import {
   canvasOf,
   centerOf,
@@ -111,9 +115,11 @@ const meta = {
   tags: ["no-vrt"],
   // The Viewer's switch is app-wide: start and leave every story untilted.
   beforeEach: () => {
+    const restore = storedOnlyHere(CINEMATIC_STORAGE_KEY, "false");
     setCinematicEnabled(false);
     return () => {
       setCinematicEnabled(false);
+      restore();
     };
   },
 } satisfies Meta<typeof ModelingPage>;
