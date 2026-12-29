@@ -1,5 +1,7 @@
 import type { Meta, StoryObj } from "@storybook/svelte";
-import { expect, within } from "storybook/test";
+import { expect, userEvent, waitFor, within } from "storybook/test";
+import { takePaletteRequest } from "../commands/paletteRequest.svelte";
+import { requestShortcutsHelp } from "../commands/shortcutsHelpRequest.svelte";
 import {
   clearCurrentProject,
   createProjectWithMainFile,
@@ -186,5 +188,90 @@ export const LogoFollowsTextColour: Story = {
       );
       await expect(getComputedStyle(logo).maskImage).toContain("url(");
     }
+  },
+};
+
+/** Outside a project the search button asks for the projects palette; it is
+ * shown only on a desktop-wide window. */
+export const SearchOutsideAProject: Story = {
+  tags: ["no-vrt"],
+  beforeEach: () => {
+    clearCurrentProject();
+  },
+  parameters: {
+    viewport: {
+      defaultViewport: "desktop",
+      viewports: {
+        desktop: {
+          name: "Desktop",
+          styles: { width: "1024px", height: "768px" },
+        },
+      },
+    },
+  },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    takePaletteRequest();
+    const button = canvas.getByRole("button", {
+      name: "Open the go-to palette",
+    });
+    await userEvent.click(button);
+    await expect(takePaletteRequest()).toBeNull();
+  },
+};
+
+/** Just below desktop width there is no search button. */
+export const NoSearchButtonBelowDesktop: Story = {
+  tags: ["no-vrt"],
+  parameters: {
+    viewport: {
+      defaultViewport: "narrow",
+      viewports: {
+        narrow: {
+          name: "Narrow",
+          styles: { width: "1023px", height: "768px" },
+        },
+      },
+    },
+  },
+  play: async ({ canvasElement }) => {
+    await expect(
+      within(canvasElement).getByRole("button", {
+        name: "Open the go-to palette",
+        hidden: true,
+      }),
+    ).not.toBeVisible();
+  },
+};
+
+/** ? opens the shortcuts help from anywhere but a field, and so does the
+ * palette's row; Escape closes it. */
+export const ShortcutsHelp: Story = {
+  tags: ["no-vrt"],
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    const user = userEvent.setup();
+    const help = () => canvas.queryByTestId("shortcuts-help");
+    await user.keyboard("?");
+    await expect(await canvas.findByTestId("shortcuts-help")).toBeVisible();
+    await expect(
+      canvas.getByRole("heading", { name: "Modeling · Editing" }),
+    ).toBeVisible();
+    await user.keyboard("{Escape}");
+    await waitFor(() => expect(help()).toBeNull());
+
+    requestShortcutsHelp();
+    await expect(await canvas.findByTestId("shortcuts-help")).toBeVisible();
+    await user.keyboard("{Escape}");
+    await waitFor(() => expect(help()).toBeNull());
+
+    // Typed into a field, ? is a character.
+    const field = document.createElement("input");
+    canvasElement.append(field);
+    await user.click(field);
+    await user.keyboard("a?");
+    await expect(field).toHaveValue("a?");
+    await expect(help()).toBeNull();
+    field.remove();
   },
 };
