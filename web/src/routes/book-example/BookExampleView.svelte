@@ -12,10 +12,7 @@
     type WarningLevel,
   } from "../../rhizome_wasm_wrapper";
   import { isProjectSource } from "../../vfs/compile";
-  import {
-    layoutToView,
-    viewsToLayout,
-  } from "../projects/[namespace]/[project]/modeling/persistence";
+  import { oneView } from "../projects/[namespace]/[project]/modeling/persistence";
   import { buildReadOnlyScene } from "../projects/[namespace]/[project]/modeling/scene";
   import DiagramSceneView from "../projects/[namespace]/[project]/modeling/DiagramSceneView.svelte";
   import { postExampleHeight } from "./autosize";
@@ -218,9 +215,7 @@
   // whatever scene is currently on screen to this one when the file/views
   // change (see the `show` effect below).
   let desiredScene = $derived(
-    buildReadOnlyScene(
-      view_scene(model, layoutToView(viewsToLayout(selectedViews))),
-    ),
+    buildReadOnlyScene(view_scene(model, oneView(selectedViews))),
   );
 
   // The present loop (stage, viewport, tween) lives in the shared

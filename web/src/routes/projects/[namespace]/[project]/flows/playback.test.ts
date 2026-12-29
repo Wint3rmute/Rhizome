@@ -230,7 +230,9 @@ describe("views that share a label", () => {
     ] as const) {
       const layouts = viewLayoutsOf(sources);
       expect([...layouts.keys()]).toEqual(["twin"]);
-      expect(Object.keys(layouts.get("twin")?.checked ?? {})).toEqual([winner]);
+      expect(layouts.get("twin")?.nodes?.map((node) => node.component)).toEqual(
+        [winner],
+      );
     }
   });
 

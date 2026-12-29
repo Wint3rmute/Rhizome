@@ -422,6 +422,40 @@ export async function readViewFile(
   return { text, layout: viewsToLayout(parse_views(text)) };
 }
 
+/**
+ * The views of one file as one: the first view's attributes with every
+ * view's boxes, connections and notes. Of several boxes for one component
+ * the last counts, as Rust has it.
+ */
+export function oneView(views: readonly ViewDefinition[]): ViewDefinition {
+  return {
+    label: views[0]?.label ?? "",
+    ...views[0],
+    nodes: views.flatMap((view) => view.nodes ?? []),
+    connections: views.flatMap((view) => view.connections ?? []),
+    annotations: views.flatMap((view) => view.annotations ?? []),
+  };
+}
+
+/**
+ * The view in the file at `path`, empty when there is no file.
+ *
+ * @throws when the text does not parse.
+ */
+export async function readView(
+  fs: ProjectFs,
+  path: string,
+): Promise<ViewDefinition> {
+  try {
+    return oneView(parse_views(await fs.readFile(path)));
+  } catch (error) {
+    if (error instanceof VfsError && error.code === "ENOENT") {
+      return oneView([]);
+    }
+    throw error;
+  }
+}
+
 /** What the view file at `path` places, see {@link readViewFile}. */
 export async function readDiagramLayoutFile(
   fs: ProjectFs,

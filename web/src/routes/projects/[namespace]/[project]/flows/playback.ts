@@ -14,14 +14,11 @@ import {
   type FlowStep,
   view_connections,
   view_scene,
+  type ViewDefinition,
 } from "../../../../../rhizome_wasm_wrapper";
 import { isViewSource, type Source } from "../../../../../vfs/compile";
 import { type Box, unionBox } from "../modeling/geometry";
-import {
-  type DiagramLayout,
-  layoutToView,
-  viewsToLayout,
-} from "../modeling/persistence";
+import { oneView } from "../modeling/persistence";
 import { buildReadOnlyScene, type DiagramScene } from "../modeling/scene";
 
 /** The compiled model, flattened to what references resolve against. */
@@ -57,14 +54,14 @@ export function flowModelOf(model: ModelJS | undefined): FlowModel {
  */
 export function viewLayoutsOf(
   sources: readonly Source[],
-): Map<string, DiagramLayout> {
-  const out = new Map<string, DiagramLayout>();
+): Map<string, ViewDefinition> {
+  const out = new Map<string, ViewDefinition>();
   for (const source of sources) {
     if (!isViewSource(source.filename)) continue;
     try {
       const views = parse_views(source.content);
       const label = views[0]?.label;
-      if (label !== undefined) out.set(label, viewsToLayout(views));
+      if (label !== undefined) out.set(label, oneView(views));
     } catch {
       // Steps on it show the missing-view placeholder.
     }
@@ -87,10 +84,9 @@ export function viewFileOf(sources: readonly Source[], label: string): string {
 
 /** One saved view, resolved onto the compiled model. */
 export function flowViewOf(
-  layout: DiagramLayout,
+  view: ViewDefinition,
   model: ModelJS | undefined,
 ): FlowView {
-  const view = layoutToView(layout);
   return {
     system: view.system ?? "",
     scene: view_scene(model, view),
