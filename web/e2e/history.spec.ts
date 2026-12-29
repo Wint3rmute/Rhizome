@@ -1,9 +1,4 @@
-import {
-  createFromExample,
-  createNewProject,
-  replaceModel,
-  waitForStored,
-} from "./helpers";
+import { createNewProject, replaceModel, waitForStored } from "./helpers";
 import { expect, test } from "./fixtures";
 import type { Locator } from "@playwright/test";
 
@@ -29,8 +24,27 @@ const TWO = `system "two" {
 
 test("browses, baselines, compares and restores a project's history", async ({
   page,
+  rhizome,
 }) => {
+  await rhizome("users", "add", "ada", "--name", "Ada", "--admin");
+  const link = (await rhizome("users", "sign-in-link", "ada")).trim();
+  await page.goto(link);
+  await page.getByRole("button", { name: "Sign in" }).click();
+  await expect(page).toHaveURL(/\/projects$/);
+  await expect(
+    page.getByRole("alert").filter({ hasText: "Signed in as Ada" }),
+  ).toBeVisible();
   const id = await createNewProject(page, "Drone");
+
+  // Straight from creation to History, inside the app: no fresh listing
+  // told the page Ada's role yet, yet she owns what she just made.
+  await page.getByRole("link", { name: "Overview" }).first().click();
+  await page.getByRole("link", { name: "History" }).click();
+  await openSession(page.getByTestId("revision-row").first());
+  await expect(
+    page.getByRole("button", { name: "Baseline the latest" }),
+  ).toBeVisible();
+
   await replaceModel(page, ONE);
   await replaceModel(page, TWO);
   await waitForStored(page, (files) => files["main.hcl"] === TWO);
@@ -116,29 +130,4 @@ test("browses, baselines, compares and restores a project's history", async ({
   await expect(page.getByTestId("revision-row").first()).toContainText(
     `Restored revision ${number}`,
   );
-});
-
-test("the creator of a new project baselines it without reloading", async ({
-  page,
-  rhizome,
-}) => {
-  await rhizome("users", "add", "ada", "--name", "Ada", "--admin");
-  const link = (await rhizome("users", "sign-in-link", "ada")).trim();
-  await page.goto(link);
-  await page.getByRole("button", { name: "Sign in" }).click();
-  await expect(page).toHaveURL(/\/projects$/);
-  await expect(
-    page.getByRole("alert").filter({ hasText: "Signed in as Ada" }),
-  ).toBeVisible();
-
-  // Straight from creation to History, inside the app: no fresh listing
-  // told the page Ada's role yet, yet she owns what she just made.
-  await createFromExample(page, /Quadcopter/i, "Quad");
-  await page.getByRole("link", { name: "Overview" }).first().click();
-  await page.getByRole("link", { name: "History" }).click();
-  await openSession(page.getByTestId("revision-row").first());
-  await expect(page.getByTestId("revision-row").first()).toBeVisible();
-  await expect(
-    page.getByRole("button", { name: "Baseline the latest" }),
-  ).toBeVisible();
 });

@@ -62,6 +62,32 @@ test("a private project opens only to its members and admins, and follows a rena
   rhizome,
 }) => {
   await signIn(page, rhizome, "ada", "Ada Lovelace");
+
+  // Without groups, a new project's namespace is her own, and it starts
+  // Internal unless she picks otherwise.
+  const newProject = async () => {
+    await page.goto("/");
+    await page.getByRole("button", { name: "New project" }).first().click();
+    return page.getByTestId("app-dialog");
+  };
+  let dialog = await newProject();
+  const picker = dialog.getByRole("combobox", { name: "Namespace" });
+  await expect(picker).toBeVisible();
+  await expect(picker.locator("option")).toHaveText(["@ada (your namespace)"]);
+  await expect(picker).toHaveValue("ada");
+  await expect(dialog.getByRole("radio", { name: /Internal/ })).toBeChecked();
+  await answerAppDialog(page, "Probe");
+  await expect(page).toHaveURL(/\/projects\/ada\/probe\/overview$/);
+  await skipTourIfPresent(page);
+  await page.goto("/projects/ada/probe/settings");
+  await expect(page.getByRole("radio", { name: /Internal/ })).toBeChecked();
+  dialog = await newProject();
+  await dialog.getByRole("radio", { name: /Private/ }).check();
+  await answerAppDialog(page, "Secret");
+  await expect(page).toHaveURL(/\/projects\/ada\/secret\/overview$/);
+  await page.goto("/projects/ada/secret/settings");
+  await expect(page.getByRole("radio", { name: /Private/ })).toBeChecked();
+
   expect(await createNewProject(page, "Drone")).toBe("ada/drone");
   // Her tab would keep the lock while open: she lets go for Grace.
   await letGo(page);
@@ -76,6 +102,8 @@ test("a private project opens only to its members and admins, and follows a rena
   const grace = await otherPerson(browser, baseURL ?? "");
   await signIn(grace, rhizome, "grace", "Grace Hopper");
   await grace.goto("/projects/ada/drone/overview");
+  await expect(grace.getByText("Project not found")).toBeVisible();
+  await grace.goto("/projects/ada/secret/overview");
   await expect(grace.getByText("Project not found")).toBeVisible();
 
   // Ada makes her a Viewer: she reads it, but never takes the lock.
@@ -145,75 +173,6 @@ test("open tabs follow a rename, and forget a project taken from them", async ({
   await expect(grace.getByText("Project not found")).toBeVisible();
 });
 
-test("a new project shows the personal namespace even without groups", async ({
-  page,
-  rhizome,
-}) => {
-  await signIn(page, rhizome, "ada", "Ada Lovelace");
-  await page.getByRole("button", { name: "New project" }).first().click();
-  const dialog = page.getByTestId("app-dialog");
-  const picker = dialog.getByRole("combobox", { name: "Namespace" });
-  await expect(picker).toBeVisible();
-  await expect(picker.locator("option")).toHaveText(["@ada (your namespace)"]);
-  await expect(picker).toHaveValue("ada");
-  await expect(dialog.getByRole("radio", { name: /Internal/ })).toBeChecked();
-  await answerAppDialog(page, "Probe");
-  await expect(page).toHaveURL(/\/projects\/ada\/probe\/overview$/);
-  await page.goto("/projects/ada/probe/settings");
-  await expect(page.getByRole("radio", { name: /Internal/ })).toBeChecked();
-});
-
-test("a new project starts with the visibility picked for it", async ({
-  page,
-  browser,
-  baseURL,
-  rhizome,
-}) => {
-  await signIn(page, rhizome, "ada", "Ada Lovelace");
-  await page.getByRole("button", { name: "New project" }).first().click();
-  const dialog = page.getByTestId("app-dialog");
-  await dialog.getByRole("radio", { name: /Private/ }).check();
-  await answerAppDialog(page, "Secret");
-  await expect(page).toHaveURL(/\/projects\/ada\/secret\/overview$/);
-  await page.goto("/projects/ada/secret/settings");
-  await expect(page.getByRole("radio", { name: /Private/ })).toBeChecked();
-
-  const grace = await otherPerson(browser, baseURL ?? "");
-  await signIn(grace, rhizome, "grace", "Grace Hopper");
-  await grace.goto("/projects/ada/secret/overview");
-  await expect(grace.getByText("Project not found")).toBeVisible();
-});
-
-test("a new project can start in a group its owner belongs to", async ({
-  page,
-  rhizome,
-}) => {
-  await signIn(page, rhizome, "ada", "Ada Lovelace", true);
-  await page.goto("/groups");
-  const newGroup = page.getByTestId("new-group-form");
-  await newGroup.getByLabel("Username").fill("drone-team");
-  await newGroup.getByLabel("Display name").fill("Drone team");
-  await newGroup.getByRole("button", { name: "Create group" }).click();
-  await expect(page).toHaveURL(/\/groups\/drone-team$/);
-
-  await page.goto("/");
-  await page.getByRole("button", { name: "New project" }).first().click();
-  const dialog = page.getByTestId("app-dialog");
-  await expect(dialog.getByTestId("app-dialog-input")).toHaveValue(
-    "Untitled project",
-  );
-  const picker = dialog.getByTestId("app-dialog-choice");
-  await expect(picker.locator("option")).toHaveText([
-    "@ada (your namespace)",
-    "@drone-team (Drone team)",
-  ]);
-  await picker.selectOption("drone-team");
-  await dialog.getByTestId("app-dialog-input").fill("Probe");
-  await dialog.getByTestId("app-dialog-confirm").click();
-  await expect(page).toHaveURL(/\/projects\/drone-team\/probe\/overview$/);
-  await skipTourIfPresent(page);
-});
-
 test("an admin's group owns the projects moved to it, and its members edit them", async ({
   page,
   browser,
@@ -261,4 +220,21 @@ test("an admin's group owns the projects moved to it, and its members edit them"
   await expect(
     grace.getByTestId("lock-badge").getByRole("button", { name: "Not locked" }),
   ).toBeVisible();
+
+  // A new project can start in the group.
+  await page.goto("/");
+  await page.getByRole("button", { name: "New project" }).first().click();
+  const dialog = page.getByTestId("app-dialog");
+  await expect(dialog.getByTestId("app-dialog-input")).toHaveValue(
+    "Untitled project",
+  );
+  const picker = dialog.getByTestId("app-dialog-choice");
+  await expect(picker.locator("option")).toHaveText([
+    "@ada (your namespace)",
+    "@drone-team (Drone team)",
+  ]);
+  await picker.selectOption("drone-team");
+  await dialog.getByTestId("app-dialog-input").fill("Probe");
+  await dialog.getByTestId("app-dialog-confirm").click();
+  await expect(page).toHaveURL(/\/projects\/drone-team\/probe\/overview$/);
 });

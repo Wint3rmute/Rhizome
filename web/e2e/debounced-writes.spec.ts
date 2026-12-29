@@ -86,22 +86,7 @@ async function createComponent(page: Page, label: string): Promise<void> {
   ).toBeVisible();
 }
 
-test("a change on the canvas shows after an edit of the same file", async ({
-  page,
-}) => {
-  const id = await createNewProject(page, "E2E edit then model");
-  await page.goto(`/projects/${id}/code`);
-  await page.locator(".monaco-editor").click();
-  await page.keyboard.press("Control+End");
-  await page.keyboard.type("\n# typed", { delay: 0 });
-
-  // In the same tab: the editor's text must not hide what is saved after it.
-  await page.getByRole("link", { name: "Modeling" }).first().click();
-  await expect(page.getByTestId("diagram-canvas")).toBeVisible();
-  await createComponent(page, "after-typing");
-});
-
-test("switching files mid-burst persists the edit instead of losing it", async ({
+test("switching files or pages mid-burst persists the edit instead of losing it", async ({
   page,
 }) => {
   await instrumentVfsWrites(page);
@@ -130,6 +115,15 @@ test("switching files mid-burst persists the edit instead of losing it", async (
   // show that instead.
   await expect(page.locator(".monaco-editor")).toContainText("# tail");
   await expect.poll(() => lastPersisted(page, MAIN)).toContain("# tail");
+
+  // Typed again and straight to Modeling in the same tab: the editor's text
+  // must not hide a change the canvas saves after it.
+  await page.locator(".monaco-editor").click();
+  await page.keyboard.press("Control+End");
+  await page.keyboard.type("\n# typed", { delay: 0 });
+  await page.getByRole("link", { name: "Modeling" }).first().click();
+  await expect(page.getByTestId("diagram-canvas")).toBeVisible();
+  await createComponent(page, "after-typing");
 });
 
 test("a reload right after typing keeps the edit", async ({ page }) => {
