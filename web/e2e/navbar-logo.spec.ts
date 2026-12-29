@@ -82,9 +82,11 @@ test("the navbar and sidebar follow project boundaries", async ({ page }) => {
   await expect(tab("Connections")).toHaveAttribute("aria-current", "page");
   if (viewport) await page.setViewportSize(viewport);
 
-  // The brand leads home, where the full lockup returns.
+  // The brand leads home, where the full lockup returns and the tab title
+  // drops the project.
   await brand.click();
   await expect(page).toHaveURL(new URL("/", page.url()).href);
+  await expect(page).toHaveTitle("Rhizome");
   await expect(
     page.getByRole("heading", { name: "Rhizome", exact: true }),
   ).toBeVisible();
@@ -98,6 +100,7 @@ test("the navbar and sidebar follow project boundaries", async ({ page }) => {
   await expect(
     sidebar.getByRole("link", { name: "Application settings" }),
   ).toHaveAttribute("aria-current", "page");
+  await expect(page).toHaveTitle("Rhizome: Application Settings");
   await expect(sidebar.getByText("Administration")).toHaveCount(0);
   await sidebar.getByRole("link", { name: "Home" }).click();
 
@@ -114,10 +117,8 @@ test("the navbar and sidebar follow project boundaries", async ({ page }) => {
   await expect(page.getByTestId(PALETTE)).toBeVisible();
   await page.keyboard.press("Escape");
 
-  // Off project pages the tab falls back to the bare app title, and the
-  // brand also leads home from the projects list.
+  // The brand also leads home from the projects list.
   await page.goto("/projects");
-  await expect(page).toHaveTitle("Rhizome");
   await brand.click();
   await expect(page.getByText(HERO)).toBeVisible();
   expect(errors).toEqual([]);

@@ -38,5 +38,4 @@
   }
 </script>
 
-<svelte:head><title>Rhizome: Application Settings</title></svelte:head>
 <ApplicationSettingsPage onstarttour={startTourFlow} />
