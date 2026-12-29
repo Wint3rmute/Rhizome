@@ -9,7 +9,6 @@
 // Deliberately has zero dependency on Svelte, so it is unit-testable in plain
 // Node (see deleteConnection.test.ts).
 import type { ModelJS } from "rhizome";
-import type { RawModelPayload } from "../../../../../modelView";
 
 /** One endpoint of the connection, as the dialog shows it. */
 export interface DeleteConnectionEndpoint {
@@ -78,10 +77,10 @@ export function buildDeleteConnectionRequest(
   at?: DeleteConnectionTarget,
 ): DeleteConnectionRequest | undefined {
   if (model === undefined) return undefined;
-  const raw = model.to_js() as RawModelPayload;
-  const components = raw.components ?? [];
-  const ports = raw.ports ?? [];
-  const connections = raw.connections ?? [];
+  const raw = model.to_js();
+  const components = raw.components;
+  const ports = raw.ports;
+  const connections = raw.connections;
   const target = connections.find(
     (connection) =>
       connection.label === label &&
@@ -96,9 +95,7 @@ export function buildDeleteConnectionRequest(
   function definitionIndex(componentIndex: number): number | undefined {
     const source = components[componentIndex]?.source;
     if (source === undefined || source === "") return componentIndex;
-    return (raw.definitions ?? []).find(
-      (index) => components[index]?.label === source,
-    );
+    return raw.definitions.find((index) => components[index]?.label === source);
   }
 
   function info(end: (typeof connections)[number]["from"]) {

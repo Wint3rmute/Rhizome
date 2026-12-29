@@ -353,9 +353,9 @@ export function viewsToLayout(views: ViewDefinition[]): DiagramLayout {
   for (const node of nodes.values()) {
     // `parse_views` returns typed values, so no re-validation is needed.
     const box: StoredBox = { x: node.x, y: node.y };
-    if (node.width !== undefined) box.width = node.width;
-    if (node.height !== undefined) box.height = node.height;
-    const textAlign = asTextAlign(node.text_align);
+    if (typeof node.width === "number") box.width = node.width;
+    if (typeof node.height === "number") box.height = node.height;
+    const textAlign = asTextAlign(node.text_align ?? undefined);
     if (textAlign !== undefined) box.textAlign = textAlign;
     const fontSize = asFontSize(node.font_size);
     if (fontSize !== undefined) box.fontSize = fontSize;

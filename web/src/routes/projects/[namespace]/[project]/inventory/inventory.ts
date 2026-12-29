@@ -1,3 +1,4 @@
+import type { ModelComponent } from "rhizome";
 // Pure helpers for the Inventory subpage: filtering/searching the definition
 // list and deriving the per-card badges (completion, hierarchy level).
 //
@@ -114,11 +115,9 @@ function completionScore(def: InventoryDefinition): number {
  * definition for instances, `parent` climbs to the owning system, and `label`
  * is what the canvas draws). Fields are optional because the payload spells
  * "absent" as an empty string about as often as it omits a key. */
-export interface RawPlacement {
-  source?: string | undefined;
-  parent?: { Component?: number; System?: number } | undefined;
-  label?: string | undefined;
-}
+export type RawPlacement = Partial<
+  Pick<ModelComponent, "source" | "parent" | "label">
+>;
 
 /**
  * The definition a node placed on a diagram stands for, or `null` when this
@@ -149,7 +148,9 @@ export function definitionLabelForNode(
   // so this cannot be a `??`: the empty string has to fall through too.
   const source = component.source;
   const label =
-    source === undefined || source === "" ? component.label : source;
+    source === undefined || source === null || source === ""
+      ? component.label
+      : source;
   if (label === undefined) return null;
   return definitionLabels.includes(label) ? label : null;
 }
@@ -167,14 +168,14 @@ export function preferredViewSystem(
     if (components[i]?.source !== definitionLabel) continue;
     const seen = new Set<number>([i]);
     let parent = components[i]?.parent;
-    while (parent?.Component !== undefined) {
+    while (parent && "Component" in parent) {
       const next = parent.Component;
       if (seen.has(next)) break;
       seen.add(next);
       parent = components[next]?.parent;
     }
-    const systemIndex = parent?.System;
-    if (systemIndex === undefined) continue;
+    if (!parent || !("System" in parent)) continue;
+    const systemIndex = parent.System;
     const label = systems[systemIndex];
     if (label !== undefined) return label;
   }

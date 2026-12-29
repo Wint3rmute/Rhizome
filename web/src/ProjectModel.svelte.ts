@@ -22,7 +22,6 @@ import {
   type CompileResultJS,
   type DiagnosticJS,
 } from "rhizome";
-import type { RawModelPayload } from "./modelView";
 import { getWarningLevel } from "./WarningLevelState.svelte";
 import { projectLock, type ProjectLock } from "./collab/projectLock.svelte";
 import { projectPin } from "./history/pin.svelte";
@@ -147,11 +146,7 @@ export class ProjectModel {
   connections = $derived(this.model?.connections() ?? []);
   systems = $derived(this.model?.systems() ?? []);
   score = $derived(this.model?.score());
-  raw = $derived(
-    this.model === undefined
-      ? undefined
-      : (this.model.to_js() as RawModelPayload),
-  );
+  raw = $derived(this.model === undefined ? undefined : this.model.to_js());
 
   /** Flow files discovered in `flows/*.hcl` project sources, split into the
    * ones that parse (each with the file name as its id, `label`) and the ones

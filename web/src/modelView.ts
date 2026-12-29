@@ -79,99 +79,6 @@ export interface DefinitionOption {
 }
 
 /**
- * The `model.to_js()` payload shape. Only the parts the UI reads are typed;
- * rhizome-core's serializer is the source of truth for the rest.
- */
-export interface RawModelPayload {
-  project?: {
-    name?: string;
-    full_name?: string;
-    description?: string;
-    version?: string;
-    authors?: string[];
-  };
-  systems?: {
-    label: string;
-    full_name?: string;
-    icon?: string;
-    tags?: string[];
-  }[];
-  components?: {
-    label: string;
-    /** The top-level definition an `instance` was sourced from, if any. */
-    source?: string;
-    /** Parent link, serialized as `{"Component": 0}` or `{"System": 0}`. */
-    parent?: { Component?: number; System?: number };
-    full_name?: string;
-    icon?: string;
-    color?: string;
-    border?: string;
-    font?: string;
-    tags?: string[];
-    level?: number;
-    leaf?: boolean;
-    /** Arena indices into `ports`. */
-    ports?: number[];
-    /** Arena indices into `components`. */
-    children?: number[];
-  }[];
-  /** Arena indices into `components` of the top-level reusable definitions. */
-  definitions?: number[];
-  ports?: {
-    label: string;
-    full_name?: string;
-    protocol?: string;
-    role?: string;
-    external?: boolean;
-    required?: boolean;
-    tags?: string[];
-    owner?: number;
-    inferred?: boolean;
-    inferred_from?: number | null;
-  }[];
-  connections?: {
-    label: string;
-    /** Declaration marker: copies of one declaration share it. */
-    decl?: string;
-    full_name?: string;
-    tags?: string[];
-    level?: number;
-    from: { component: number; port?: number | null };
-    to: { component: number; port?: number | null };
-    /** Resolved realization targets: arena indices into `connections`. */
-    realized_by_ids?: number[];
-  }[];
-  protocols?: {
-    label: string;
-    full_name?: string;
-    tags?: string[];
-    roles?: string[];
-    leaf?: boolean;
-    /** Declared labels of the protocols this one can carry. */
-    encapsulates?: string[];
-    /** Arena indices into `messages`. */
-    messages?: number[];
-  }[];
-  /** Message arena, referenced by `protocols[].messages`. */
-  messages?: {
-    label: string;
-    full_name?: string;
-    tags?: string[];
-    level?: number;
-    /** Arena indices into `fields`. */
-    fields?: number[];
-  }[];
-  /** Field arena, referenced by `messages[].fields`. */
-  fields?: {
-    label: string;
-    field_type?: string;
-    full_name?: string;
-    unit?: string;
-    required?: boolean;
-  }[];
-}
-
-/**
  * A connection as the inspector reads it, projected from `ConnectionJS`.
  * Fields that the `update_connection` op patches are plain values; the
  * address (`ref`) is what the op and `realized_by` entries are written with.
@@ -220,9 +127,9 @@ export function componentDataByKey(
   const result = new Map<string, ComponentData>();
   if (model === undefined) return result;
 
-  const raw = model.to_js() as RawModelPayload;
-  const components = raw.components ?? [];
-  const ports = raw.ports ?? [];
+  const raw = model.to_js();
+  const components = raw.components;
+  const ports = raw.ports;
   const keys = model.component_keys();
 
   components.forEach((component, index) => {
@@ -233,21 +140,22 @@ export function componentDataByKey(
       // Instances only: `source` is the definition label they were cloned
       // from, which can differ from the usage-site `label` (that difference is
       // the whole point of the definition/instance split).
-      source: component.source === "" ? undefined : component.source,
-      full_name: component.full_name ?? "",
+      source:
+        component.source === "" ? undefined : (component.source ?? undefined),
+      full_name: component.full_name,
       icon: component.icon ?? "",
       color:
-        component.color === "" || component.color === undefined
+        component.color === "" || component.color === null
           ? DEFAULT_COLOR
           : component.color,
       border: toBorderStyle(component.border),
       font:
-        component.font === "" || component.font === undefined
+        component.font === "" || component.font === null
           ? DEFAULT_FONT
           : component.font,
-      tags: component.tags ?? [],
-      leaf: component.leaf ?? false,
-      ports: (component.ports ?? []).map((portIndex) => {
+      tags: component.tags,
+      leaf: component.leaf,
+      ports: component.ports.map((portIndex) => {
         const port = ports[portIndex];
         const explicit = (port?.protocol ?? "") !== "" || port?.role != null;
         const terminal =
@@ -262,7 +170,7 @@ export function componentDataByKey(
           label: port?.label ?? `#${String(portIndex)}`,
           full_name: port?.full_name ?? "",
           protocol: port?.protocol ?? "",
-          role: toRole(port?.role),
+          role: toRole(port?.role ?? undefined),
           roleRaw: port?.role ?? undefined,
           external: port?.external,
           required: port?.required ?? true,
@@ -294,9 +202,9 @@ export function definitionOptions(
   model: ModelJS | undefined,
 ): DefinitionOption[] {
   if (model === undefined) return [];
-  const raw = model.to_js() as RawModelPayload;
-  const components = raw.components ?? [];
-  return (raw.definitions ?? [])
+  const raw = model.to_js();
+  const components = raw.components;
+  return raw.definitions
     .map((index) => components[index])
     .filter((component) => component !== undefined)
     .map((component) => ({
@@ -304,7 +212,7 @@ export function definitionOptions(
       label: component.label,
       // An empty icon string means "no icon", which callers test with
       // `=== undefined`.
-      icon: component.icon === "" ? undefined : component.icon,
+      icon: component.icon === "" ? undefined : (component.icon ?? undefined),
     }))
     .sort((a, b) => a.sourceLabel.localeCompare(b.sourceLabel));
 }
@@ -480,16 +388,16 @@ export function protocolUnresolvedReason(
 /** Every top-level protocol as a {@link ProtocolData}. Empty for an undefined model. */
 export function protocolDataList(model: ModelJS | undefined): ProtocolData[] {
   if (model === undefined) return [];
-  const raw = model.to_js() as RawModelPayload;
-  const messages = raw.messages ?? [];
-  return (raw.protocols ?? []).map((protocol) => ({
+  const raw = model.to_js();
+  const messages = raw.messages;
+  return raw.protocols.map((protocol) => ({
     label: protocol.label,
-    full_name: protocol.full_name ?? "",
-    tags: protocol.tags ?? [],
-    roles: protocol.roles ?? [],
+    full_name: protocol.full_name,
+    tags: protocol.tags,
+    roles: protocol.roles,
     leaf: protocol.leaf ?? false,
     encapsulates: protocol.encapsulates ?? [],
-    messages: (protocol.messages ?? []).flatMap((index) => {
+    messages: protocol.messages.flatMap((index) => {
       const message = messages[index];
       return message === undefined ? [] : [message.label];
     }),
@@ -519,25 +427,25 @@ export function protocolMessages(
   label: string,
 ): ProtocolMessageData[] {
   if (model === undefined) return [];
-  const raw = model.to_js() as RawModelPayload;
-  const messages = raw.messages ?? [];
-  const fields = raw.fields ?? [];
-  const protocol = (raw.protocols ?? []).find((p) => p.label === label);
+  const raw = model.to_js();
+  const messages = raw.messages;
+  const fields = raw.fields;
+  const protocol = raw.protocols.find((p) => p.label === label);
   if (protocol === undefined) return [];
-  return (protocol.messages ?? []).flatMap((index) => {
+  return protocol.messages.flatMap((index) => {
     const message = messages[index];
     if (message === undefined) return [];
     return [
       {
         label: message.label,
-        fields: (message.fields ?? []).flatMap((fieldIndex) => {
+        fields: message.fields.flatMap((fieldIndex) => {
           const field = fields[fieldIndex];
           if (field === undefined) return [];
           return [
             {
               label: field.label,
-              type: field.field_type ?? "",
-              required: field.required ?? false,
+              type: field.field_type,
+              required: field.required,
             },
           ];
         }),

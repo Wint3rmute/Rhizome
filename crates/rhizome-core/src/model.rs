@@ -12,6 +12,8 @@ use std::collections::HashMap;
 
 /// Arena index for a system.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[cfg_attr(feature = "typescript", derive(tsify::Tsify))]
+#[cfg_attr(feature = "typescript", tsify(type_prefix = "Model"))]
 pub struct SystemId(
     /// Inner index into [`Model::systems`].
     pub usize,
@@ -19,6 +21,8 @@ pub struct SystemId(
 
 /// Arena index for a component.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[cfg_attr(feature = "typescript", derive(tsify::Tsify))]
+#[cfg_attr(feature = "typescript", tsify(type_prefix = "Model"))]
 pub struct ComponentId(
     /// Inner index into [`Model::components`].
     pub usize,
@@ -26,6 +30,8 @@ pub struct ComponentId(
 
 /// Arena index for a port.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[cfg_attr(feature = "typescript", derive(tsify::Tsify))]
+#[cfg_attr(feature = "typescript", tsify(type_prefix = "Model"))]
 pub struct PortId(
     /// Inner index into [`Model::ports`].
     pub usize,
@@ -33,6 +39,8 @@ pub struct PortId(
 
 /// Arena index for a protocol.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[cfg_attr(feature = "typescript", derive(tsify::Tsify))]
+#[cfg_attr(feature = "typescript", tsify(type_prefix = "Model"))]
 pub struct ProtocolId(
     /// Inner index into [`Model::protocols`].
     pub usize,
@@ -40,6 +48,8 @@ pub struct ProtocolId(
 
 /// Arena index for a connection.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[cfg_attr(feature = "typescript", derive(tsify::Tsify))]
+#[cfg_attr(feature = "typescript", tsify(type_prefix = "Model"))]
 pub struct ConnectionId(
     /// Inner index into [`Model::connections`].
     pub usize,
@@ -47,6 +57,8 @@ pub struct ConnectionId(
 
 /// Arena index for a message.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[cfg_attr(feature = "typescript", derive(tsify::Tsify))]
+#[cfg_attr(feature = "typescript", tsify(type_prefix = "Model"))]
 pub struct MessageId(
     /// Inner index into [`Model::messages`].
     pub usize,
@@ -54,6 +66,8 @@ pub struct MessageId(
 
 /// Arena index for a field.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[cfg_attr(feature = "typescript", derive(tsify::Tsify))]
+#[cfg_attr(feature = "typescript", tsify(type_prefix = "Model"))]
 pub struct FieldId(
     /// Inner index into [`Model::fields`].
     pub usize,
@@ -86,6 +100,8 @@ pub(crate) struct ScopeIndex {
 
 /// Identifies the direct parent of a component in the hierarchy.
 #[derive(Debug, Clone, Copy, Serialize, Deserialize)]
+#[cfg_attr(feature = "typescript", derive(tsify::Tsify))]
+#[cfg_attr(feature = "typescript", tsify(type_prefix = "Model"))]
 pub enum ComponentParent {
     /// Parent is a top-level system.
     System(SystemId),
@@ -97,6 +113,8 @@ pub enum ComponentParent {
 
 /// Whether a component is a reusable definition or a placed instance.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "typescript", derive(tsify::Tsify))]
+#[cfg_attr(feature = "typescript", tsify(type_prefix = "Model"))]
 pub enum ComponentKind {
     /// A reusable top-level definition (`component "<label>" { ...body... }`),
     /// keyed by its own label and reusable from any system.
@@ -110,27 +128,37 @@ pub enum ComponentKind {
 
 /// The fully-resolved system model, containing all arenas.
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "typescript", derive(tsify::Tsify))]
 pub struct Model {
     /// Project-level metadata.
+    #[cfg_attr(feature = "typescript", tsify(type = "ModelProject"))]
     pub project: Project,
     /// All systems, indexed by [`SystemId`].
+    #[cfg_attr(feature = "typescript", tsify(type = "ModelSystem[]"))]
     pub systems: Vec<System>,
     /// Root [`ComponentId`]s of reusable top-level component definitions
     /// (`ComponentKind::Definition`). The definitions themselves live in
     /// [`Self::components`] with `parent` absent (they are not placed in any
     /// system). Kept separately so a definition survives with zero instances.
+    #[cfg_attr(feature = "typescript", tsify(type = "ModelComponentId[]"))]
     pub definitions: Vec<ComponentId>,
     /// All components, indexed by [`ComponentId`].
+    #[cfg_attr(feature = "typescript", tsify(type = "ModelComponent[]"))]
     pub components: Vec<Component>,
     /// All protocols, indexed by [`ProtocolId`].
+    #[cfg_attr(feature = "typescript", tsify(type = "ModelProtocol[]"))]
     pub protocols: Vec<Protocol>,
     /// All ports, indexed by [`PortId`].
+    #[cfg_attr(feature = "typescript", tsify(type = "ModelPort[]"))]
     pub ports: Vec<Port>,
     /// All connections, indexed by [`ConnectionId`].
+    #[cfg_attr(feature = "typescript", tsify(type = "ModelConnection[]"))]
     pub connections: Vec<Connection>,
     /// All messages, indexed by [`MessageId`].
+    #[cfg_attr(feature = "typescript", tsify(type = "ModelMessage[]"))]
     pub messages: Vec<Message>,
     /// All fields, indexed by [`FieldId`].
+    #[cfg_attr(feature = "typescript", tsify(type = "ModelField[]"))]
     pub fields: Vec<Field>,
 }
 
@@ -329,6 +357,8 @@ impl Model {
 
 /// Optional project-level metadata (name, full name, description, version, authors).
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "typescript", derive(tsify::Tsify))]
+#[cfg_attr(feature = "typescript", tsify(type_prefix = "Model"))]
 pub struct Project {
     /// Project name (short identifier, defaults to the directory name).
     pub name: String,
@@ -349,6 +379,8 @@ pub struct Project {
 /// Systems have no `level` — the concept does not apply to them; child
 /// entities default their levels from an implicit root of 0.
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "typescript", derive(tsify::Tsify))]
+#[cfg_attr(feature = "typescript", tsify(type_prefix = "Model"))]
 pub struct System {
     /// Unique identifier for this system.
     pub label: String,
@@ -370,6 +402,8 @@ pub struct System {
 
 /// A resolved component (physical or logical building block).
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "typescript", derive(tsify::Tsify))]
+#[cfg_attr(feature = "typescript", tsify(type_prefix = "Model"))]
 pub struct Component {
     /// Unique label within its parent scope.
     pub label: String,
@@ -389,6 +423,7 @@ pub struct Component {
     /// warning W024 and drawn uncolored.
     pub color: Option<String>,
     /// Optional border style (solid, dashed, dotted); solid when unset.
+    #[cfg_attr(feature = "typescript", tsify(type = "BorderStyle | null"))]
     pub border: Option<BorderStyle>,
     /// Optional single-word font style (bold, italic); unstyled when unset.
     pub font: Option<String>,
@@ -415,6 +450,8 @@ pub struct Component {
 
 /// A resolved top-level protocol schema.
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "typescript", derive(tsify::Tsify))]
+#[cfg_attr(feature = "typescript", tsify(type_prefix = "Model"))]
 pub struct Protocol {
     /// Unique identifier for this protocol.
     pub label: String,
@@ -445,6 +482,8 @@ pub struct Protocol {
 
 /// A resolved port on a component.
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "typescript", derive(tsify::Tsify))]
+#[cfg_attr(feature = "typescript", tsify(type_prefix = "Model"))]
 pub struct Port {
     /// Unique label within the parent component.
     pub label: String,
@@ -480,6 +519,8 @@ pub struct Port {
 
 /// One endpoint of a connection — a component and an optional port on that component.
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "typescript", derive(tsify::Tsify))]
+#[cfg_attr(feature = "typescript", tsify(type_prefix = "Model"))]
 pub struct ConnectionEndpoint {
     /// The referenced component.
     pub component: ComponentId,
@@ -493,6 +534,8 @@ pub struct ConnectionEndpoint {
 
 /// A resolved connection wiring two sibling components together.
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "typescript", derive(tsify::Tsify))]
+#[cfg_attr(feature = "typescript", tsify(type_prefix = "Model"))]
 pub struct Connection {
     /// Unique label within its parent scope.
     pub label: String,
@@ -535,6 +578,8 @@ pub struct Connection {
 
 /// A resolved message carried by a port.
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "typescript", derive(tsify::Tsify))]
+#[cfg_attr(feature = "typescript", tsify(type_prefix = "Model"))]
 pub struct Message {
     /// Unique label within its parent port.
     pub label: String,
@@ -554,6 +599,8 @@ pub struct Message {
 
 /// A resolved data field inside a message.
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "typescript", derive(tsify::Tsify))]
+#[cfg_attr(feature = "typescript", tsify(type_prefix = "Model"))]
 pub struct Field {
     /// Unique label within its parent message.
     pub label: String,
@@ -616,6 +663,7 @@ impl Eq for SourceLine {}
 
 /// Node layout metadata for visual diagrams.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "typescript", derive(tsify::Tsify))]
 pub struct NodeLayout {
     /// Component key/path or label identifying the node.
     pub component: String,
@@ -646,6 +694,7 @@ pub struct NodeLayout {
 /// Per-view presentation of one port of a placed node: where its dot sits on
 /// the outline and whether it is shown even when no drawn connection uses it.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "typescript", derive(tsify::Tsify))]
 pub struct PortLayout {
     /// Port label on the component.
     pub port: String,
@@ -801,6 +850,7 @@ impl std::fmt::Display for ConnectionSide {
 
 /// Per-view visibility flag for one connection.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Default)]
+#[cfg_attr(feature = "typescript", derive(tsify::Tsify))]
 pub struct ConnectionLayout {
     /// Connection label or key.
     pub connection: String,
@@ -816,6 +866,7 @@ pub struct ConnectionLayout {
 /// Position is absolute in canvas units; anchors are explicitly not supported
 /// (the task deliberately dropped node anchoring).
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
+#[cfg_attr(feature = "typescript", derive(tsify::Tsify))]
 pub struct Annotation {
     /// Human-readable text. May contain `\n` for multi-line labels.
     pub text: String,
@@ -835,6 +886,7 @@ const fn default_annotation_scale() -> f64 {
 
 /// A view definition containing filter and layout metadata (nodes, connections, annotations).
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
+#[cfg_attr(feature = "typescript", derive(tsify::Tsify))]
 pub struct ViewDefinition {
     /// Unique view identifier.
     pub label: String,
@@ -866,6 +918,7 @@ pub struct ViewDefinition {
 
 /// Filter settings for a view definition.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Default)]
+#[cfg_attr(feature = "typescript", derive(tsify::Tsify))]
 pub struct ViewFilterDefinition {
     /// Tag whitelist (empty = match all).
     #[serde(default)]

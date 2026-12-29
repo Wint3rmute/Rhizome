@@ -11,7 +11,6 @@
   import { toastState } from "../../../../../ToastState.svelte";
   import type { ModelMutationOp } from "../../../../../history/applyMutation";
   import type { ProjectModel } from "../../../../../ProjectModel.svelte";
-  import type { RawModelPayload } from "../../../../../modelView";
   import type { Breakdown, Occurrence } from "./breakdown";
   import HopDetails from "./HopDetails.svelte";
   import { editConnection, type ConnectionRename } from "./connectionEdits";
@@ -38,9 +37,7 @@
   } = $props();
   const entry = $derived(selected.entry);
   const ref = $derived(entry.ref);
-  const raw = $derived(
-    project?.raw ?? (graph.model.to_js() as RawModelPayload),
-  );
+  const raw = $derived(project?.raw ?? graph.model.to_js());
   const inspected = $derived(
     connectionInspection(
       graph.model,

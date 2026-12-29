@@ -1,10 +1,8 @@
+import type { Model } from "rhizome";
 // Projects the compiled model into the plain shapes `interfaces.ts` works on.
 // Kept apart from that module so the derivation stays free of the wasm types.
 import type { ModelJS } from "rhizome";
-import {
-  componentDataByKey,
-  type RawModelPayload,
-} from "../../../../../modelView";
+import { componentDataByKey } from "../../../../../modelView";
 import { componentKeyAt } from "../../../../../modelKeys";
 import type {
   IfaceComponent,
@@ -19,7 +17,7 @@ export interface InterfacesInput {
   protocols: Map<string, IfaceProtocol>;
 }
 
-type RawComponent = NonNullable<RawModelPayload["components"]>[number];
+type RawComponent = Model["components"][number];
 
 /** True when the component belongs to a reusable definition's own tree
  * rather than to a system. */
@@ -28,10 +26,10 @@ function inDefinitionTree(
   index: number,
 ): boolean {
   let parent = components[index]?.parent;
-  while (parent?.Component !== undefined) {
+  while (parent && "Component" in parent) {
     parent = components[parent.Component]?.parent;
   }
-  return parent?.System === undefined;
+  return !(parent && "System" in parent);
 }
 
 /** The source spot a wasm port or connection reports, if it has one. */
@@ -48,12 +46,12 @@ export function interfacesInput(model: ModelJS | undefined): InterfacesInput {
   if (model === undefined) {
     return { components: [], connections: [], protocols: new Map() };
   }
-  const raw = model.to_js() as RawModelPayload;
-  const rawComponents = raw.components ?? [];
+  const raw = model.to_js();
+  const rawComponents = raw.components;
   const keys = model.component_keys();
   const data = componentDataByKey(model);
   const portJs = model.ports();
-  const definitions = new Set(raw.definitions ?? []);
+  const definitions = new Set(raw.definitions);
 
   const components: IfaceComponent[] = [];
   rawComponents.forEach((component, index) => {
@@ -66,7 +64,7 @@ export function interfacesInput(model: ModelJS | undefined): InterfacesInput {
     components.push({
       key,
       label: component.label,
-      fullName: component.full_name ?? "",
+      fullName: component.full_name,
       icon: data.get(key)?.icon ?? "",
       color: data.get(key)?.color ?? "default",
       isDefinition,
@@ -79,7 +77,7 @@ export function interfacesInput(model: ModelJS | undefined): InterfacesInput {
         required: p.required ?? true,
         tags: p.tags ?? [],
         inferredFrom: p.inferred === true ? p.inferredFrom : undefined,
-        location: spot(portJs[component.ports?.[i] ?? -1]),
+        location: spot(portJs[component.ports[i] ?? -1]),
       })),
     });
   });
@@ -94,29 +92,29 @@ export function interfacesInput(model: ModelJS | undefined): InterfacesInput {
     location: spot(conn),
   }));
 
-  const messages = raw.messages ?? [];
-  const fields = raw.fields ?? [];
+  const messages = raw.messages;
+  const fields = raw.fields;
   const protocols = new Map<string, IfaceProtocol>();
-  for (const protocol of raw.protocols ?? []) {
+  for (const protocol of raw.protocols) {
     protocols.set(protocol.label, {
       label: protocol.label,
-      fullName: protocol.full_name ?? "",
-      messages: (protocol.messages ?? []).flatMap((mi) => {
+      fullName: protocol.full_name,
+      messages: protocol.messages.flatMap((mi) => {
         const message = messages[mi];
         if (message === undefined) return [];
         return [
           {
             label: message.label,
-            fullName: message.full_name ?? "",
-            fields: (message.fields ?? []).flatMap((fi) => {
+            fullName: message.full_name,
+            fields: message.fields.flatMap((fi) => {
               const field = fields[fi];
               return field === undefined
                 ? []
                 : [
                     {
                       label: field.label,
-                      type: field.field_type ?? "",
-                      unit: field.unit ?? "",
+                      type: field.field_type,
+                      unit: field.unit,
                     },
                   ];
             }),

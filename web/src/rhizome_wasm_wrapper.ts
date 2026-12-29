@@ -13,62 +13,24 @@ import {
   rename_view_in_flows as wasm_rename_view_in_flows,
   serialize_views as wasm_serialize_views,
 } from "rhizome";
-import type { FlowDefinition, Scene, ViewConnection } from "rhizome";
-export type { FlowDefinition, FlowHighlight, FlowStep } from "rhizome";
+import type {
+  FlowDefinition,
+  Scene,
+  ViewConnection,
+  ViewDefinition,
+} from "rhizome";
+export type {
+  Annotation,
+  ConnectionLayout,
+  FlowDefinition,
+  FlowHighlight,
+  FlowStep,
+  NodeLayout,
+  ViewDefinition,
+  ViewFilterDefinition,
+} from "rhizome";
 import type { Source } from "./vfs/compile";
 import type { ModelAction } from "./actionLog";
-
-export interface NodeLayout {
-  component: string;
-  x: number;
-  y: number;
-  width?: number;
-  height?: number;
-  text_align?: string;
-  /** Label size: "small", "medium" (default), "large" or "xl". */
-  font_size?: string;
-  /** Per-view port presentation: an outline spot (`side` + `offset`; absent
-   * side means the role default applies) and/or `visible`, which shows the
-   * port even when no drawn connection names it. */
-  ports?: {
-    port: string;
-    side?: string | null;
-    offset?: number;
-    visible?: boolean;
-  }[];
-}
-
-export interface ConnectionLayout {
-  connection: string;
-  hidden?: boolean;
-}
-
-export interface Annotation {
-  text: string;
-  x: number;
-  y: number;
-  /** Font size multiplier; 1 = 100% (default). */
-  scale?: number;
-}
-
-export interface ViewFilterDefinition {
-  include_tags?: string[];
-  exclude_tags?: string[];
-  max_level?: number;
-  components?: string[];
-  show_messages?: boolean;
-}
-
-export interface ViewDefinition {
-  label: string;
-  full_name?: string;
-  tags?: string[];
-  system: string;
-  filter?: ViewFilterDefinition;
-  nodes?: NodeLayout[];
-  connections?: ConnectionLayout[];
-  annotations?: Annotation[];
-}
 
 /**
  * A project-wide preset describing how much detail a project is specified at
@@ -159,7 +121,7 @@ export function serialize_views(views: ViewDefinition[]): string {
 }
 
 export function parse_views(hcl: string): ViewDefinition[] {
-  return wasm_parse_views(hcl) as ViewDefinition[];
+  return wasm_parse_views(hcl);
 }
 
 /** What `view` shows of `model`: its boxes in the order to draw them, the

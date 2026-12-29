@@ -8,7 +8,6 @@ import {
   componentDataByKey,
   connectionDataList,
   type ConnectionData,
-  type RawModelPayload,
   type PortData,
 } from "../../../../../modelView";
 import { keyWithinRoot } from "../../../../../modelKeys";
@@ -21,14 +20,13 @@ export interface Entry extends ConnectionData {
 // Indices in ModelJS.connections(), including definitions. Don't turn a
 // reusable declaration into an extra route through every instance of it.
 export function connectionIndex(model: ModelJS): Entry[] {
-  const raw = model.to_js() as RawModelPayload;
-  const components = raw.components ?? [];
+  const raw = model.to_js();
+  const components = raw.components;
   return connectionDataList(model).map((connection, id) => {
-    let parent =
-      components[raw.connections?.[id]?.from.component ?? -1]?.parent;
-    while (parent?.Component !== undefined)
+    let parent = components[raw.connections[id]?.from.component ?? -1]?.parent;
+    while (parent && "Component" in parent)
       parent = components[parent.Component]?.parent;
-    return { ...connection, id, definition: parent?.System === undefined };
+    return { ...connection, id, definition: !(parent && "System" in parent) };
   });
 }
 
@@ -138,7 +136,7 @@ export function breakdown(
   const components = componentDataByKey(model);
   const ports = model.ports();
   const protocols = new Map(model.protocols().map((p) => [p.label, p]));
-  const raw = model.to_js() as RawModelPayload;
+  const raw = model.to_js();
   const byLine = new Map<number, Occurrence[]>();
   const portDeclarations = new Map<number, string>();
 
@@ -149,14 +147,14 @@ export function breakdown(
   }
   for (const node of entries) {
     const { entry } = node;
-    const conn = raw.connections?.[entry.id];
+    const conn = raw.connections[entry.id];
     const lines = [
       entry.line,
       entry.protocol ? protocols.get(entry.protocol)?.line : undefined,
     ];
     for (const end of [conn?.from, conn?.to]) {
       if (end?.port == null) continue;
-      const terminal = raw.ports?.[end.port]?.inferred_from ?? end.port;
+      const terminal = raw.ports[end.port]?.inferred_from ?? end.port;
       const port = ports[terminal];
       if (port?.line !== undefined) {
         lines.push(port.line);

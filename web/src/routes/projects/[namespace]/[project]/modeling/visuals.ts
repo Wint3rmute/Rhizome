@@ -89,7 +89,7 @@ export function isColorOption(c: string): c is ColorOption {
  * Inventory's style controls both need it, and a picker whose `value` is not
  * one of its own options selects nothing.
  */
-export function toBorderStyle(border: string | undefined): BorderStyle {
+export function toBorderStyle(border: string | null | undefined): BorderStyle {
   return border === "dashed" || border === "dotted" ? border : "solid";
 }
 
