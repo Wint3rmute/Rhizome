@@ -2,6 +2,7 @@
 
 ### Feat
 
+- **web**: switch or create ports in the connection inspector
 - **web**: drag a connection to move both its ports and keep the line straight
 - **mcp**: let AI agents look at views and connection breakdowns as images
 - **web**: inspect and edit routing hops in Connections
