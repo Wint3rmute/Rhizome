@@ -10,6 +10,8 @@ import {
 } from "../../../../../ProjectState.svelte";
 import ModelingPage from "./ModelingPage.svelte";
 import { modelingPanes } from "./panes";
+import { dragTo } from "../../../../../storyDrag";
+import { storedOnlyHere } from "../../../../../storyStorage";
 
 // Deterministic project id so story args can be built synchronously at
 // module scope while the async seeding runs lazily from loaders.
@@ -215,5 +217,73 @@ export const InspectorPaneHideAndRestore: Story = {
     await userEvent.click(rail);
     await expect(canvas.getByTestId("modeling-pane-right")).toBeVisible();
     await expect(canvas.getByTestId("view-filters")).toBeVisible();
+  },
+};
+
+const LAYOUT_KEY = "rhizome-modeling-layout:v2";
+const paneWidth = (canvasElement: HTMLElement, side: "left" | "right") =>
+  within(canvasElement)
+    .getByTestId(`modeling-pane-${side}`)
+    .getBoundingClientRect().width;
+
+// The browser and the inspector are dragged wider, and the browser stops at
+// 200 px.
+export const PanesResize: Story = {
+  tags: ["no-vrt"],
+  beforeEach: () => storedOnlyHere(LAYOUT_KEY, "{}"),
+  loaders: [ensurePanesProject],
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    const left = await canvas.findByTestId("modeling-splitter-left");
+    const browser = paneWidth(canvasElement, "left");
+    await dragTo(left, { x: left.getBoundingClientRect().left + 100 });
+    await expect(paneWidth(canvasElement, "left")).toBeGreaterThan(
+      browser + 80,
+    );
+    await dragTo(left, { x: -100 });
+    await expect(Math.abs(paneWidth(canvasElement, "left") - 200)).toBeLessThan(
+      2,
+    );
+
+    const right = canvas.getByTestId("modeling-splitter-right");
+    const inspector = paneWidth(canvasElement, "right");
+    await dragTo(right, { x: right.getBoundingClientRect().left - 100 });
+    await expect(paneWidth(canvasElement, "right")).toBeGreaterThan(
+      inspector + 80,
+    );
+  },
+};
+
+// A hidden browser is stored, and the page opens with it hidden.
+export const PanesRememberAHiddenBrowser: Story = {
+  tags: ["no-vrt"],
+  beforeEach: () => storedOnlyHere(LAYOUT_KEY, "{}"),
+  loaders: [ensurePanesProject],
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await userEvent.click(
+      await canvas.findByRole("button", { name: "Hide Browser" }),
+    );
+    await expect(
+      (
+        JSON.parse(localStorage.getItem(LAYOUT_KEY) ?? "{}") as {
+          leftHidden?: boolean;
+        }
+      ).leftHidden,
+    ).toBe(true);
+  },
+};
+
+export const PanesOpenWithAHiddenBrowser: Story = {
+  tags: ["no-vrt"],
+  beforeEach: () =>
+    storedOnlyHere(LAYOUT_KEY, JSON.stringify({ leftHidden: true })),
+  loaders: [ensurePanesProject],
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await expect(
+      await canvas.findByRole("button", { name: "Show Browser" }),
+    ).toBeVisible();
+    await expect(canvas.getByTestId("modeling-pane-left")).not.toBeVisible();
   },
 };

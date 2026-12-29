@@ -8,6 +8,7 @@ import {
   forgetDiagnosticsLayout,
 } from "./modular_ui/diagnosticsLayout";
 import { requestDiagnosticsPanelToggle } from "../commands/diagnosticsPanelRequest.svelte";
+import { dragTo } from "../storyDrag";
 import { storedOnlyHere } from "../storyStorage";
 import { projectLock } from "../collab/projectLock.svelte";
 import { netActivity } from "../netActivity";
@@ -591,29 +592,6 @@ function atTheBottom(canvasElement: HTMLElement): void {
   canvasElement.prepend(page);
 }
 
-/** Drags the panel's top edge to `y`, in steps, as a mouse would. */
-async function dragEdgeTo(slider: HTMLElement, y: number): Promise<void> {
-  const box = slider.getBoundingClientRect();
-  const x = box.left + box.width / 2;
-  const from = box.top + box.height / 2;
-  await userEvent.pointer([
-    {
-      keys: "[MouseLeft>]",
-      target: slider,
-      coords: { clientX: x, clientY: from },
-    },
-    ...[1, 2, 3, 4, 5].map((step) => ({
-      target: slider,
-      coords: { clientX: x, clientY: from + ((y - from) * step) / 5 },
-    })),
-    {
-      keys: "[/MouseLeft]",
-      target: slider,
-      coords: { clientX: x, clientY: y },
-    },
-  ]);
-}
-
 /** The panel's top edge is dragged and moved by keys, between a few rows
  * and 70% of the window, and the open panel and its height are kept for the
  * next visit. The palette's toggle opens and closes it, and the bar stays. */
@@ -644,11 +622,11 @@ export const ResizesAndRemembers: Story = {
     });
 
     const before = height();
-    await dragEdgeTo(slider, slider.getBoundingClientRect().top - 100);
+    await dragTo(slider, { y: slider.getBoundingClientRect().top - 100 });
     await expect(height()).toBeGreaterThan(before + 80);
-    await dragEdgeTo(slider, window.innerHeight + 500);
+    await dragTo(slider, { y: window.innerHeight + 500 });
     await expect(height()).toBeCloseTo(96, -1);
-    await dragEdgeTo(slider, 0);
+    await dragTo(slider, { y: 0 });
     await expect(Math.abs(height() - window.innerHeight * 0.7)).toBeLessThan(2);
 
     const top = height();
