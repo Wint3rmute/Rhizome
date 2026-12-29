@@ -24,12 +24,8 @@
     applyModelMutation,
     type ModelMutationOp,
   } from "../../../../../history/applyMutation";
-  import {
-    fileTransaction,
-    projectHistory,
-    readFileOrNull,
-    type FileChange,
-  } from "../../../../../history/projectHistory";
+  import { editModel } from "../../../../../history/editModel";
+  import { projectHistory } from "../../../../../history/projectHistory";
   import type {
     ComponentPatch,
     ProtocolPatch,
@@ -68,12 +64,7 @@
     viewWithName,
     writeDiagramLayoutFile,
   } from "../modeling/persistence";
-  import {
-    followedChanges,
-    isRenameInfo,
-    type RenameInfo,
-    followRenames,
-  } from "../modeling/renames";
+  import { isRenameInfo, type RenameInfo } from "../modeling/renames";
   import CreateProtocolModal from "./CreateProtocolModal.svelte";
   import DefinitionCard from "./DefinitionCard.svelte";
   import DetailPane from "./DetailPane.svelte";
@@ -872,57 +863,16 @@
   ): Promise<void> {
     const id = projectId;
     if (!id) return;
-    const fs = openProjectFs(projectStore, id);
-    const targetPath = PROJECT_MARKER;
-    const readMain = async (): Promise<string> =>
-      (await readFileOrNull(fs, targetPath)) ?? "";
-
-    const tx = fileTransaction({
+    const applied = await editModel(id, projectModel, op, {
       label: `rename ${from}`,
-      fs,
       info: {
         kind: "rename",
         from,
         to,
         entity: select === selectProtocol ? "protocol" : "label",
       } satisfies RenameInfo,
-      run: async (): Promise<FileChange[] | null> => {
-        const before = await readMain();
-        const result = await applyModelMutation(fs, targetPath, before, op);
-        if (result.locked) {
-          await handleInventoryLockLost();
-          return null;
-        }
-        if (!result.applied) {
-          toastState.show(
-            `Change refused: ${result.refusal ?? "the model would become invalid"}`,
-            "error",
-          );
-          return null;
-        }
-        const changes: FileChange[] = [
-          { path: targetPath, before, after: await readMain() },
-        ];
-        await projectModel.reload();
-        try {
-          // There is no open editable view on this page (the preview is
-          // read-only), so every view file is rewritten.
-          const followed = await followRenames(fs, result.renames ?? [], null);
-          changes.push(...(await followedChanges(fs, followed)));
-        } catch (error) {
-          if (!isLockRefusal(error)) throw error;
-          await handleInventoryLockLost();
-          return null;
-        }
-        // Views and docs changed after the model reload above: reload again
-        // so the bound views and the description follow.
-        if (changes.length > 1) await projectModel.reload();
-        select(to);
-        return changes;
-      },
     });
-
-    await history.execute(tx);
+    if (applied) select(to);
   }
 
   // ── Protocols ──────────────────────────────────────────────────────────────
