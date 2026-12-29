@@ -1,8 +1,9 @@
 import type { Meta, StoryObj } from "@storybook/svelte";
 import { expect, fn, userEvent, waitFor, within } from "storybook/test";
-import { setEditorMode } from "../../../../../components/editor/editorMode";
+import { EDITOR_MODE_STORAGE_KEY } from "../../../../../components/editor/editorMode";
 import { loadRichEditor } from "../../../../../components/editor/loadRichEditor";
 import { storyProject } from "../../../../../storyProject";
+import { storedOnlyHere } from "../../../../../storyStorage";
 import Inventory from "./Inventory.svelte";
 import { inventoryPanes } from "./panes";
 
@@ -29,10 +30,13 @@ const meta = {
   },
   tags: ["no-vrt"],
   args: { projectId: project.id, requestedLabel: "pump" },
-  beforeEach: loadRichEditor,
+  beforeEach: async () => {
+    const restore = storedOnlyHere(EDITOR_MODE_STORAGE_KEY, "rich");
+    await loadRichEditor();
+    return restore;
+  },
   loaders: [
     () => {
-      setEditorMode("rich");
       inventoryPanes.forget();
       return project.seed();
     },
