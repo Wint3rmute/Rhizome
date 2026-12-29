@@ -6,6 +6,8 @@ import {
 } from "../TransitionState.svelte";
 import { setWarningLevel } from "../WarningLevelState.svelte";
 import { resetThreadIconSize } from "../threads/iconSize.svelte";
+import { THREAD_ICON_SIZE_STORAGE_KEY } from "../threads/iconSizeSetting";
+import { storedOnlyHere } from "../storyStorage";
 import ApplicationSettingsPage from "./ApplicationSettingsPage.svelte";
 
 const meta = {
@@ -191,5 +193,29 @@ export const ToolbarColourFollowsTheme: Story = {
       await expect(chrome()).toBe(colour);
       await expect(ground()).toBe(colour);
     }
+  },
+};
+
+/** The thread icon size is kept for the next visit, and its reset button
+ * puts the default back. */
+export const IconSizeKeptAndReset: Story = {
+  tags: ["no-vrt"],
+  beforeEach: () => {
+    const restore = storedOnlyHere(THREAD_ICON_SIZE_STORAGE_KEY, "20");
+    resetThreadIconSize();
+    return restore;
+  },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await canvas.findByTestId("application-settings-page");
+    const size = range(canvasElement, "#settings-thread-icon-size");
+    await expect(size).toHaveValue("20");
+    await drag(size, "72");
+    await expect(stored(THREAD_ICON_SIZE_STORAGE_KEY)).toBe("72");
+    await userEvent.click(
+      canvas.getByTestId("settings-thread-icon-size-reset"),
+    );
+    await expect(size).toHaveValue("20");
+    await expect(stored(THREAD_ICON_SIZE_STORAGE_KEY)).toBe("20");
   },
 };

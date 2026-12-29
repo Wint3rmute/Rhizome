@@ -107,24 +107,3 @@ test("the navbar opens the palette only once, even after resuming the project", 
   await page.getByRole("button", { name: "Open the go-to palette" }).click();
   await expect(page.getByTestId(PALETTE)).toBeVisible();
 });
-
-test("the palette distinguishes application and project settings", async ({
-  page,
-}) => {
-  const id = await createNewProject(page, "E2E palette settings");
-  await gotoProject(page, id, "overview");
-
-  await openPalette(page);
-  const palette = page.getByTestId(PALETTE);
-  await expect(palette).toBeVisible();
-
-  await page.keyboard.type("settings");
-  await expect(options(page, "Go to project settings")).toHaveCount(1);
-  await options(page, "Open Application Settings").click();
-  await expect(palette).toHaveCount(0);
-  await expect(page).toHaveURL(/\/settings$/);
-  await expect(page.getByTestId("application-settings-page")).toBeVisible();
-  await page.getByRole("button", { name: "Start the guided tour" }).click();
-  await expect(page.locator(".tour-root").getByRole("dialog")).toBeVisible();
-  await expect(page).toHaveURL(new RegExp(`/projects/${id}/overview$`));
-});

@@ -1,8 +1,9 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import {
   getWarningLevel,
   parseWarningLevel,
   setWarningLevel,
+  storedWarningLevel,
   warningLevelLabel,
 } from "./WarningLevelState.svelte";
 
@@ -27,6 +28,28 @@ describe("WarningLevelState", () => {
     expect(warningLevelLabel("business")).toBe("Business");
     expect(warningLevelLabel("architectural")).toBe("Architectural");
     expect(warningLevelLabel("component")).toBe("Component");
+  });
+
+  it("reads the stored level back, and falls back on a corrupt one", () => {
+    expect(storedWarningLevel('"business"')).toBe("business");
+    expect(storedWarningLevel("architectural")).toBe("architectural");
+    expect(storedWarningLevel("{oops")).toBe("component");
+    expect(storedWarningLevel('"verbose"')).toBe("component");
+    expect(storedWarningLevel("3")).toBe("component");
+    expect(storedWarningLevel(null)).toBe("component");
+  });
+
+  it("starts at the level a previous visit stored", async () => {
+    vi.stubGlobal("localStorage", {
+      getItem: (key: string) =>
+        key === "RHIZOME_WARNING_LEVEL" ? '"business"' : null,
+      setItem: () => undefined,
+    });
+    vi.resetModules();
+    const fresh = await import("./WarningLevelState.svelte");
+    expect(fresh.getWarningLevel()).toBe("business");
+    vi.unstubAllGlobals();
+    vi.resetModules();
   });
 
   it("defaults to the most detailed level", () => {
