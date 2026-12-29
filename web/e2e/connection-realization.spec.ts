@@ -826,3 +826,35 @@ test("Connections can undo a Modeling rename and follow its new URL on redo", as
   await expect(page).toHaveURL(/connections\/settlement\//);
   await expect(name).toHaveValue("settlement");
 });
+
+test("switch and create endpoint ports without renaming shared ports", async ({
+  page,
+}) => {
+  const id = await createNewProject(page, "E2E endpoint ports");
+  await replaceModel(page, NETWORK);
+  await page.goto(`/projects/${id}/connections/cable-2/`);
+  const from = page.getByLabel("From port", { exact: true });
+  const to = page.getByLabel("To port", { exact: true });
+  await expect(from).toHaveValue("eth");
+  await from.selectOption("http");
+  await expect(from).toHaveValue("http");
+  await expect(to).toHaveValue("eth");
+  await expect
+    .poll(async () => (await systemText(page)).match(/router\/eth/g)?.length)
+    .toBe(2);
+  await to.selectOption("/new");
+  const name = page.getByLabel("New port ID");
+  await name.fill("eth");
+  const submit = page.getByRole("button", { name: "Create and connect" });
+  await expect(submit).toBeDisabled();
+  await name.fill("admin");
+  await submit.click();
+  await expect(to).toHaveValue("admin");
+  await expect.poll(() => systemText(page)).toContain("server/admin");
+  await page.keyboard.press("ControlOrMeta+z");
+  await expect(to).toHaveValue("eth");
+  await expect(from).toHaveValue("http");
+  await expect.poll(() => systemText(page)).not.toContain('port "admin"');
+  await page.keyboard.press("ControlOrMeta+Shift+z");
+  await expect(to).toHaveValue("admin");
+});

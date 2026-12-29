@@ -277,7 +277,11 @@ fn end_definition(raw: &RawFile, scope: Scope, component: &str) -> Result<usize,
 
 /// Make sure the port `spec` names exists on the definition, creating it for
 /// [`PortSpec::New`].
-fn attach_port(raw: &mut RawFile, definition: usize, spec: &PortSpec) -> Result<(), MutationError> {
+pub(super) fn attach_port(
+    raw: &mut RawFile,
+    definition: usize,
+    spec: &PortSpec,
+) -> Result<(), MutationError> {
     let Some(owner) = raw.components.get_mut(definition) else {
         return Err(invalid("stale definition scope".to_owned()));
     };
@@ -321,15 +325,21 @@ fn attach_port(raw: &mut RawFile, definition: usize, spec: &PortSpec) -> Result<
 /// The connection endpoint string for an end: `component/port`, or `./port`
 /// when the end is the scope's own component (delegation).
 fn endpoint(end: &ConnectEnd) -> String {
-    let port = match &end.port {
-        PortSpec::Existing(label) => label,
-        PortSpec::New(new) => &new.label,
-    };
+    let port = end.port.label();
     let component = end.component.trim_matches('/');
     if component.is_empty() {
         format!("./{port}")
     } else {
         format!("{component}/{port}")
+    }
+}
+
+impl PortSpec {
+    pub(super) fn label(&self) -> &str {
+        match self {
+            Self::Existing(label) => label,
+            Self::New(new) => &new.label,
+        }
     }
 }
 

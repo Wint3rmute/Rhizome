@@ -5199,6 +5199,7 @@
           toLabel={selectedConnectionInspector.toLabel}
           fromIcon={selectedConnectionInspector.fromIcon}
           toIcon={selectedConnectionInspector.toIcon}
+          portUses={selectedConnectionInspector.portUses}
           fromPorts={selectedConnectionInspector.fromPorts}
           toPorts={selectedConnectionInspector.toPorts}
           onupdateport={(end, label, patch) =>

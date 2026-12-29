@@ -2420,6 +2420,7 @@ fn connection_patch_from_json(
                 })
                 .collect()
         }),
+        ..Default::default()
     }
 }
 
