@@ -61,8 +61,14 @@ pub(crate) enum EnvelopeError {
     /// The body is empty, so there is no envelope header to read.
     #[error("envelope has no header line")]
     MissingHeader,
-    /// The first line of the envelope is not a JSON object.
-    #[error("envelope header is not valid JSON: {0}")]
+    /// The header exceeds the parsing budget.
+    #[error("envelope header exceeds {MAX_HEADER_BYTES} bytes")]
+    HeaderTooLarge,
+    /// The header must be a JSON object.
+    #[error("expected an envelope header object")]
+    ExpectedObject,
+    /// The header contains malformed JSON or invalid fields.
+    #[error("invalid envelope header: {0}")]
     InvalidHeader(#[source] serde_json::Error),
     /// The envelope header has no `dsn` string.
     #[error("envelope header has no dsn")]
@@ -78,6 +84,41 @@ pub(crate) enum EnvelopeError {
     ForeignProject(String),
 }
 
+/// Bound JSON parsing separately from the much larger binary payloads.
+const MAX_HEADER_BYTES: usize = 16 * 1024;
+
+/// Sentry SDKs supply additional metadata. Skip it without building a JSON tree.
+#[derive(serde::Deserialize)]
+struct EnvelopeHeader {
+    /// Destination supplied by the browser SDK.
+    dsn: Option<String>,
+}
+
+/// Item metadata used for debug logging.
+#[derive(serde::Deserialize)]
+struct ItemHeader {
+    /// Sentry item type, such as a replay recording.
+    #[serde(rename = "type")]
+    kind: Option<String>,
+    /// Payload size in bytes, omitted for newline-delimited items.
+    length: Option<usize>,
+}
+
+/// Parse a single bounded JSON object and reject trailing data.
+fn parse_header<T: serde::de::DeserializeOwned>(line: &[u8]) -> Result<T, EnvelopeError> {
+    if line.len() > MAX_HEADER_BYTES {
+        return Err(EnvelopeError::HeaderTooLarge);
+    }
+    // Serde also accepts positional arrays for structs, which Sentry doesn't.
+    if !line.trim_ascii_start().starts_with(b"{") {
+        return Err(EnvelopeError::ExpectedObject);
+    }
+    let mut json = serde_json::Deserializer::from_slice(line);
+    let header = T::deserialize(&mut json).map_err(EnvelopeError::InvalidHeader)?;
+    json.end().map_err(EnvelopeError::InvalidHeader)?;
+    Ok(header)
+}
+
 /// Checks that the envelope's header (its first line) carries a DSN for the
 /// configured Sentry project. The rest of the envelope is not inspected.
 pub(crate) fn check_envelope(envelope: &[u8], endpoint: &Endpoint) -> Result<(), EnvelopeError> {
@@ -86,13 +127,9 @@ pub(crate) fn check_envelope(envelope: &[u8], endpoint: &Endpoint) -> Result<(),
         .next()
         .filter(|line| !line.is_empty())
         .ok_or(EnvelopeError::MissingHeader)?;
-    let header: serde_json::Value =
-        serde_json::from_slice(header_line).map_err(EnvelopeError::InvalidHeader)?;
-    let dsn = header
-        .get("dsn")
-        .and_then(serde_json::Value::as_str)
-        .ok_or(EnvelopeError::MissingDsn)?;
-    let dsn = url::Url::parse(dsn).map_err(EnvelopeError::InvalidDsn)?;
+    let header: EnvelopeHeader = parse_header(header_line)?;
+    let dsn = header.dsn.ok_or(EnvelopeError::MissingDsn)?;
+    let dsn = url::Url::parse(&dsn).map_err(EnvelopeError::InvalidDsn)?;
 
     let host = dsn.host_str().unwrap_or_default();
     if host != endpoint.host {
@@ -170,17 +207,12 @@ fn summarize_items(envelope: &[u8]) -> Vec<String> {
         return items;
     };
     while let Some((header, body)) = split_line(rest) {
-        let Ok(header) = serde_json::from_slice::<serde_json::Value>(header) else {
+        let Ok(header) = parse_header::<ItemHeader>(header) else {
             break;
         };
-        let kind = header
-            .get("type")
-            .and_then(serde_json::Value::as_str)
-            .unwrap_or("unknown");
+        let kind = header.kind.as_deref().unwrap_or("unknown");
         let length = header
-            .get("length")
-            .and_then(serde_json::Value::as_u64)
-            .and_then(|length| usize::try_from(length).ok())
+            .length
             .unwrap_or_else(|| split_line(body).map_or(body.len(), |(line, _)| line.len()))
             .min(body.len());
         items.push(format!("{kind}({length})"));
@@ -471,6 +503,41 @@ mod tests {
     }
 
     #[test]
+    fn header_limit_excludes_the_payload() {
+        let mut header =
+            format!(r#"{{"dsn":"{VALID_DSN}","sdk":{{"name":"browser"}}}}"#).into_bytes();
+        header.resize(MAX_HEADER_BYTES, b' ');
+        let mut envelope = header.clone();
+        envelope.extend_from_slice(b"\n{}\n\xff");
+        assert!(check_envelope(&envelope, &endpoint()).is_ok());
+
+        header.push(b' ');
+        assert!(matches!(
+            check_envelope(&header, &endpoint()),
+            Err(EnvelopeError::HeaderTooLarge)
+        ));
+    }
+
+    #[test]
+    fn summary_stops_at_oversized_item_header() {
+        let mut envelope = b"{}\n{}".to_vec();
+        envelope.extend(vec![b' '; MAX_HEADER_BYTES]);
+        envelope.extend_from_slice(b"\n{}");
+        assert_eq!(summarize_items(&envelope), Vec::<String>::new());
+    }
+
+    #[test]
+    fn rejects_positional_or_ambiguous_headers() {
+        for header in [
+            format!(r#"["{VALID_DSN}"]"#),
+            format!(r#"{{"dsn":"other","dsn":"{VALID_DSN}"}}"#),
+            format!(r#"{{"dsn":"{VALID_DSN}"}} {{}}"#),
+        ] {
+            assert!(check_envelope(header.as_bytes(), &endpoint()).is_err());
+        }
+    }
+
+    #[test]
     fn rejects_empty_body() {
         assert!(matches!(
             check_envelope(b"", &endpoint()),
@@ -481,7 +548,7 @@ mod tests {
     #[test]
     fn rejects_header_that_is_not_json() {
         assert!(matches!(
-            check_envelope(b"not json\n{}", &endpoint()),
+            check_envelope(b"{not json\n{}", &endpoint()),
             Err(EnvelopeError::InvalidHeader(_))
         ));
     }
