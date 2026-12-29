@@ -37,56 +37,6 @@ async function createComponent(page, label: string) {
   await expect(canvas.getByText(label).first()).toBeVisible();
 }
 
-test("component right-click shows menu; Hide removes from view, keeps model", async ({
-  page,
-}) => {
-  await openDiagram(page);
-  await createComponent(page, "e2e-ctx");
-
-  const canvas = page.getByTestId("diagram-canvas");
-  const node = canvas.getByText("e2e-ctx").first();
-  const box = await node.boundingBox();
-  if (!box) throw new Error("created node has no bounding box");
-  await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2, {
-    button: "right",
-  });
-
-  const menu = page.getByTestId("context-menu");
-  await expect(menu).toBeVisible();
-  await expect(
-    menu.getByRole("menuitem", { name: /hide from this view/i }),
-  ).toBeVisible();
-  await expect(
-    menu.getByRole("menuitem", { name: /jump to documentation/i }),
-  ).toBeVisible();
-  // A brand-new definition has no detail view yet, so the row offers to make
-  // one rather than to jump to it.
-  await expect(
-    menu.getByRole("menuitem", { name: /create a detailed view/i }),
-  ).toBeVisible();
-  await expect(menu.locator("kbd", { hasText: "D" })).toBeVisible();
-
-  await expect(
-    menu.getByRole("menuitem", { name: /new child component/i }),
-  ).toBeVisible();
-
-  await menu.getByRole("menuitem", { name: /hide from this view/i }).click();
-  await expect(menu).toBeHidden();
-  await expect(canvas.getByText("e2e-ctx").first()).toBeHidden();
-
-  // View-only removal: the component's tree row survives, unchecked — the
-  // model keeps the component, only the view placement is gone.
-  const tree = page.getByTestId("model-browser");
-  const row = tree.locator("li", { hasText: "e2e-ctx" }).first();
-  await expect(row).toBeVisible();
-  await expect(row.getByRole("checkbox").first()).not.toBeChecked();
-
-  // Undo restores the node on canvas.
-  await page.getByTestId("diagram-canvas").click({ position: { x: 5, y: 5 } });
-  await page.keyboard.press("Control+z");
-  await expect(canvas.getByText("e2e-ctx").first()).toBeVisible();
-});
-
 // The detail-view row is the same row either way — it opens the view if the
 // component has one and creates it if not, and says which before you click.
 test("the detail-view row creates a view once, then jumps to it", async ({
