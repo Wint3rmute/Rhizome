@@ -1,5 +1,6 @@
 import type { Meta, StoryObj } from "@storybook/svelte";
-import { expect, userEvent, within } from "storybook/test";
+import { expect, fn, userEvent, waitFor, within } from "storybook/test";
+import { listFailsOnce } from "../storyProject";
 import type { Project } from "../vfs/types";
 import AppContentShell from "./AppContentShell.svelte";
 import ProjectsPage from "./ProjectsPage.svelte";
@@ -233,5 +234,65 @@ export const SharedProjects: Story = {
       "href",
       expect.stringContaining("/projects/grace"),
     );
+  },
+};
+
+const goto = fn(() => Promise.resolve());
+
+// A click anywhere on a card opens its project, also beside its text, while
+// the owner's namespace link and the name stay their own click targets.
+export const CardOpensFromItsPadding: Story = {
+  tags: ["no-vrt"],
+  parameters: { sveltekit_experimental: { navigation: { goto } } },
+  args: {
+    projects: [
+      sampleProject("local/drone", "Drone", "2026-03-10T09:30:00.000Z"),
+      {
+        ...sampleProject("ada/rover", "Rover", "2026-03-09T09:30:00.000Z"),
+        visibility: "private",
+      },
+    ],
+  },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    for (const [name, opened] of [
+      ["Drone", "/projects/local/drone/overview"],
+      ["Rover", "/projects/ada/rover/overview"],
+    ] as const) {
+      goto.mockClear();
+      const card = canvas.getByText(name).closest("li");
+      if (!card) throw new Error(`no card for ${name}`);
+      for (const control of card.querySelectorAll("a, button")) {
+        const box = control.getBoundingClientRect();
+        const hit = document.elementFromPoint(
+          box.left + box.width / 2,
+          box.top + box.height / 2,
+        );
+        await expect(control.contains(hit)).toBe(true);
+      }
+      const box = card.getBoundingClientRect();
+      const padding = document.elementFromPoint(box.left + 8, box.top + 8);
+      if (!padding) throw new Error("nothing at the card's corner");
+      await userEvent.click(padding);
+      await expect(goto).toHaveBeenCalledWith(opened);
+    }
+  },
+};
+
+// A list that does not load says so, and Try again loads it.
+export const RetriesAFailedLoad: Story = {
+  tags: ["no-vrt"],
+  args: { projects: null, loading: null },
+  beforeEach: () => listFailsOnce(),
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    const notice = await canvas.findByTestId("load-failed");
+    await userEvent.click(
+      within(notice).getByRole("button", { name: "Try again" }),
+    );
+    await waitFor(() => expect(canvas.queryByTestId("load-failed")).toBeNull());
+    await expect(
+      canvas.getByRole("heading", { name: "Projects" }),
+    ).toBeVisible();
   },
 };

@@ -8,25 +8,6 @@ function at(slug: string): RegExp {
   return new RegExp(`/projects/${GUEST}/${slug}/`);
 }
 
-test("clicking the padding of a project card opens the project", async ({
-  page,
-}) => {
-  await page.goto("/");
-  await page.getByRole("button", { name: "New project" }).first().click();
-  await answerAppDialog(page, "Drone System");
-  await expect(page).toHaveURL(at("drone-system"));
-  await page.goto("/projects");
-
-  const card = page.getByRole("listitem").filter({ hasText: "Updated" });
-  await expect(card).toBeVisible();
-  // The card must leave its namespace link and project name clickable.
-  for (const control of await card.locator("a, button").all()) {
-    await control.click({ trial: true });
-  }
-  await card.click({ position: { x: 8, y: 8 } });
-  await expect(page).toHaveURL(/\/drone-system\/overview$/);
-});
-
 test("renaming a project re-addresses it", async ({ page }) => {
   await createNewProject(page, "Old Name");
   await expect(page).toHaveURL(at("old-name"));
