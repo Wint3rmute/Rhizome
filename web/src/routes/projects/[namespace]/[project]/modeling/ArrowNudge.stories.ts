@@ -1,5 +1,5 @@
 import type { Meta, StoryObj } from "@storybook/svelte";
-import { expect, userEvent, within } from "storybook/test";
+import { expect, userEvent, waitFor, within } from "storybook/test";
 import init from "rhizome";
 import type { Project } from "../../../../../vfs/types";
 import { projectSlug } from "../../../../../vfs/slug";
@@ -16,6 +16,7 @@ import {
   placeCheckbox,
   placedNode,
 } from "./diagramStoryCanvas";
+import { storyProject } from "../../../../../storyProject";
 import DiagramPage from "./ModelingPage.svelte";
 import { modelingPanes } from "./panes";
 
@@ -204,5 +205,35 @@ export const SelectedNote: Story = {
     await userEvent.keyboard("{ArrowRight}");
 
     await expect(anchor() - start).toBe(STEP);
+  },
+};
+
+/** A burst of presses is written to the view file twice: at the first press
+ * and once the burst is over, not at every press. */
+export const BurstWritesTwice: Story = {
+  play: async ({ canvasElement }) => {
+    await pinCanvasSize(canvasElement);
+    await placeAndSelect(canvasElement, "alpha");
+    const project = storyProject(PROJECT_NAME, {});
+    const xOf = (text: string) =>
+      Number(/^\s*x\s*=\s*(-?\d+)/m.exec(text)?.[1]);
+    await waitFor(async () =>
+      expect(await project.read("views/main.hcl")).toContain('"demo/alpha"'),
+    );
+    await new Promise((resolve) => setTimeout(resolve, 400));
+    // The first press also pulls the box onto the grid.
+    const start = onGrid(xOf(await project.read("views/main.hcl")));
+
+    const writes = project.writes();
+    for (let press = 0; press < 5; press++) {
+      await userEvent.keyboard("{ArrowRight}");
+    }
+    await waitFor(async () =>
+      expect(xOf(await project.read("views/main.hcl"))).toBe(start + 5 * STEP),
+    );
+    await new Promise((resolve) => setTimeout(resolve, 400));
+    const texts = [...new Set(writes.texts())];
+    writes.stop();
+    await expect(texts.map(xOf)).toEqual([start + STEP, start + 5 * STEP]);
   },
 };

@@ -86,45 +86,6 @@ async function createComponent(page: Page, label: string): Promise<void> {
   ).toBeVisible();
 }
 
-test("a burst of canvas nudges persists as a single layout write", async ({
-  page,
-}) => {
-  await instrumentVfsWrites(page);
-  await openDiagram(page, "E2E debounce canvas");
-  await createComponent(page, "e2e-debounce");
-
-  const canvas = page.getByTestId("diagram-canvas");
-  const label = canvas.getByText("e2e-debounce").first();
-  const box = await label.boundingBox();
-  if (!box) throw new Error("created node has no bounding box");
-  await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
-  await expect(page.getByTestId("node-inspector")).toBeVisible();
-
-  // Creating the node scheduled a layout write of its own; wait for it, then
-  // wait out the 100ms leading-edge cooldown so the burst below starts idle.
-  // A persisted leading write does not mean the cooldown has expired: if
-  // press #1 lands inside the creation window, the whole burst collapses
-  // into that window's single trailing write (count 1 instead of 2).
-  await expect.poll(() => lastPersisted(page, VIEW)).toContain("e2e-debounce");
-  await page.waitForTimeout(300);
-  const before = await persistedVersions(page, VIEW);
-
-  const startX = xOf(before[before.length - 1] ?? "");
-  for (let press = 0; press < 5; press++) {
-    await page.keyboard.press("ArrowRight");
-  }
-
-  // The persisted layout catches up with the canvas — the first nudge writes
-  // immediately (leading edge) and the rest of the burst collapses into one
-  // trailing write carrying the final position rather than an intermediate one.
-  await expect
-    .poll(async () => xOf(await lastPersisted(page, VIEW)))
-    .toBe(startX + 50);
-  const added = await persistedVersions(page, VIEW);
-  expect(added.length - before.length).toBe(2);
-  expect(xOf(added[before.length] ?? "")).toBe(startX + 10);
-});
-
 test("a change on the canvas shows after an edit of the same file", async ({
   page,
 }) => {
