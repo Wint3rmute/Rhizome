@@ -3,7 +3,7 @@
 #![deny(clippy::all)]
 
 use rhizome_core::{ConnectionId, ViewDefinition, ViewScope};
-use rhizome_render::breakdown::{Area, Breakdown};
+use rhizome_render::breakdown::{Area, Breakdown, Finding};
 use rhizome_render::geometry::Point;
 use rhizome_render::scene::Draft;
 use rhizome_render::{Drawing, NoteDrawing, Scene};
@@ -24,6 +24,15 @@ pub fn declaration_blocks(text: &str) -> Result<JsValue, JsError> {
 }
 
 // ── DiagnosticJS ──────────────────────────────────────────────────────────────
+
+/// What [`ModelJS::breakdown_checks`] reads of a [`DiagnosticJS`].
+#[derive(Deserialize)]
+struct DiagnosticIn {
+    code: String,
+    message: String,
+    file: Option<String>,
+    line: Option<u32>,
+}
 
 /// A single diagnostic (error or warning) exposed to JavaScript.
 #[derive(Serialize, Tsify)]
@@ -578,6 +587,31 @@ impl ModelJS {
     #[wasm_bindgen(unchecked_return_type = "Breakdown")]
     pub fn breakdown(&self, index: usize) -> Result<JsValue, JsError> {
         to_js(&self.breakdown_of(index)?)
+    }
+
+    /// The `diagnostics` that concern the connections in the breakdown of the
+    /// connection at `index`, each with the hop it is about.
+    ///
+    /// # Errors
+    /// Returns an error if the model has no such connection, or `diagnostics`
+    /// are no diagnostics.
+    #[wasm_bindgen(unchecked_return_type = "BreakdownCheck[]")]
+    pub fn breakdown_checks(
+        &self,
+        index: usize,
+        #[wasm_bindgen(unchecked_param_type = "DiagnosticJS[]")] diagnostics: &JsValue,
+    ) -> Result<JsValue, JsError> {
+        let diagnostics: Vec<DiagnosticIn> = from_js(diagnostics)?;
+        let findings: Vec<Finding<'_>> = diagnostics
+            .iter()
+            .map(|d| Finding {
+                code: &d.code,
+                file: d.file.as_deref(),
+                line: d.line,
+                message: &d.message,
+            })
+            .collect();
+        to_js(&self.breakdown_of(index)?.checks(&findings))
     }
 
     /// The first `layers` layers of a breakdown, as a page with room for

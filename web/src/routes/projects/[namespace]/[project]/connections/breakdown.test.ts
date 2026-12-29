@@ -170,6 +170,22 @@ system "net" {
   expect(g.checks[0]?.message).toContain("net/west/a");
 });
 
+it("finds the warnings of a connection declared outside main.hcl", () => {
+  const broken = sample.replace("a/e", "a/o").replace('c/e"\n  }', 'd/o"\n  }');
+  const split = broken.indexOf('system "net"');
+  const result = compile_system([
+    { filename: "main.hcl", content: broken.slice(0, split) },
+    { filename: "net.hcl", content: broken.slice(split) },
+  ]);
+  const model = result.model();
+  if (!model) throw new Error("no model");
+  const index = connectionIndex(model);
+  const root = index.find((c) => c.ref.label === "top");
+  if (!root) throw new Error("Missing root");
+  const g = breakdown(model, index, root, result.diagnostics());
+  expect(g.checks.map((c) => c.code).sort()).toEqual(["W020", "W021"]);
+});
+
 it("explains unresolved ports even when there are hops below the blocker", () => {
   const g = graph(sample.replace("a/p", "a/q"), "top");
   expect(g.blockers).toEqual([g.root]);
