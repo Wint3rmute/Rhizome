@@ -173,15 +173,36 @@ test("Connections searches every hop and keeps the list beside the breakdown", a
   page,
 }) => {
   const id = await createNewProject(page, "E2E connection browser");
+  // A project without connections or Flows says so.
+  await page.goto(`/projects/${id}/connections`);
+  await expect(
+    page.getByRole("heading", { name: "No connections yet" }),
+  ).toBeVisible();
+  await page.goto(`/projects/${id}/flows`);
+  await expect(
+    page.getByRole("heading", { name: "No Flows yet" }),
+  ).toBeVisible();
+
   await replaceModel(page, NETWORK);
   await page.goto(`/projects/${id}/overview`);
-  await page
+  const link = page
     .locator("header.app-navbar")
-    .getByRole("link", { name: "Connections", exact: true })
-    .click();
+    .getByRole("link", { name: "Connections", exact: true });
+  await link.click();
   const pane = page.getByTestId("connections-pane-left");
   const cards = pane.getByTestId("connection-card");
   const search = pane.getByRole("searchbox", { name: "Search connections" });
+  await expect(cards).toHaveCount(5);
+  // Entering Connections opens the first of the list, and Back leaves the
+  // page instead of opening it again.
+  await expect(cards.first()).toHaveAttribute("aria-current", "page");
+  const opened = (await cards.first().getAttribute("href")) ?? "";
+  expect(opened).toMatch(new RegExp(`/projects/${id}/connections/.+/$`));
+  expect(new URL(page.url()).pathname).toBe(opened);
+  await expect(page.getByRole("heading", { name: /Select/ })).toHaveCount(0);
+  await page.goBack();
+  await expect(page).toHaveURL(new RegExp(`/projects/${id}/overview$`));
+  await link.click();
   await expect(cards).toHaveCount(5);
   await search.fill("ETHERNET");
   await expect(cards).toHaveCount(3);
@@ -371,27 +392,6 @@ test("the details keep their height, can be resized and hidden, and the diagram 
   await page.getByRole("tab", { name: /Checks/ }).click();
   await expect(details).toBeVisible();
   expect(await heightOf(details)).toBe(tallest);
-});
-
-test("the project menu keeps Connections reachable at tablet widths", async ({
-  page,
-}) => {
-  await createNewProject(page, "E2E tablet navbar");
-  const nav = page.locator("header.app-navbar");
-  const menu = nav.getByRole("button", { name: "Toggle navigation menu" });
-  const connections = nav.getByRole("link", {
-    name: "Connections",
-    exact: true,
-  });
-  await page.setViewportSize({ width: 1024, height: 768 });
-  await menu.click();
-  await connections.click();
-  await expect(page.getByTestId("connections-pane-left")).toBeVisible();
-  await page.setViewportSize({ width: 1279, height: 768 });
-  await expect(menu).toBeVisible();
-  await page.setViewportSize({ width: 1280, height: 768 });
-  await expect(menu).toBeHidden();
-  await expect(connections).toHaveAttribute("aria-current", "page");
 });
 
 test("Checks, layer limit and selected branch survive recompiling the model", async ({

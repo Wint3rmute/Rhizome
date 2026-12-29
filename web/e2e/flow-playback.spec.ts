@@ -61,10 +61,31 @@ test("plays the drone Flow without touching its views", async ({ page }) => {
   const before = views(await storedFiles(page));
   expect(Object.keys(before)).toContain("views/mission-projected.hcl");
 
+  // Entering Flows plays the first one. Back leaves the page instead of
+  // opening it again, and so does Escape, also after another was picked.
+  const modeling = `/projects/${id}/modeling/flight-controller.hcl`;
+  await page.goto(modeling);
+  await expect(page.getByTestId("diagram-canvas")).toBeVisible();
+  const flows = page.locator('[data-tour="nav-flows"]');
+  const first = /\/flows\/mission-signal-check\/play$/;
+  await flows.click();
+  await expect(page).toHaveURL(first);
+  await expect(page.getByTestId("flow-step-title")).toHaveText(
+    "Drone and ground station",
+  );
+  await page.goBack();
+  await expect(page).toHaveURL(new RegExp(`${modeling}$`));
+  const list = page.getByTestId("flow-list");
+  await flows.click();
+  await expect(page).toHaveURL(first);
+  await list.getByRole("link", { name: /Projected control link/ }).click();
+  await expect(page).toHaveURL(/\/flows\/projected-check\/play$/);
+  await page.keyboard.press("Escape");
+  await expect(page).toHaveURL(new RegExp(`${modeling}$`));
+
   // The Flows page lists each Flow and plays the first one; picking another
   // plays it at once.
   await page.goto(`/projects/${id}/flows`);
-  const list = page.getByTestId("flow-list");
   await expect(list.getByRole("link")).toHaveCount(2);
   await expect(page).toHaveURL(/\/flows\/mission-signal-check\/play$/);
   await list.getByRole("link", { name: /Projected control link/ }).click();

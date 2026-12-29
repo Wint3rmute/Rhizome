@@ -79,6 +79,25 @@ test("modeling keeps the open view in the URL path", async ({ page }) => {
   await expect(
     tree.getByRole("button", { name: "e2e-second-view.hcl" }),
   ).toHaveAttribute("aria-current", "true");
+
+  // Leaving Modeling and coming back by the navbar or the palette's "Go to
+  // Modeling" row, which name the bare page, reopens the last view.
+  await page.getByRole("link", { name: "Inventory" }).first().click();
+  await expect(page).toHaveURL(new RegExp(`/projects/${id}/inventory`));
+  await page.getByRole("link", { name: "Modeling" }).first().click();
+  await expect(page).toHaveURL(`/projects/${id}/modeling/e2e-second-view.hcl`);
+  await expect(
+    tree.getByRole("button", { name: "e2e-second-view.hcl" }),
+  ).toHaveAttribute("aria-current", "true");
+  await page.getByRole("link", { name: "Code" }).first().click();
+  await expect(page).toHaveURL(new RegExp(`/projects/${id}/code`));
+  await page.keyboard.press("ControlOrMeta+k");
+  await page.getByRole("option", { name: "Go to Modeling" }).click();
+  await expect(page).toHaveURL(`/projects/${id}/modeling/e2e-second-view.hcl`);
+
+  // A reload keeps the shareable URL: memory never overrides an address.
+  await page.reload();
+  await expect(page).toHaveURL(`/projects/${id}/modeling/e2e-second-view.hcl`);
 });
 
 test("inventory keeps the inspected entity in the URL path", async ({

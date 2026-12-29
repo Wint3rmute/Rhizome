@@ -1,8 +1,24 @@
 import { expect, test } from "./fixtures";
 
-test("book embed shows the diagram and can switch to code", async ({
+// The book embeds `/book-example` in a cross-site iframe (mdBook site
+// framing the app host). With third-party storage blocked (Safari by
+// default, Chrome/Firefox/Brave under strict tracking protection) every
+// `localStorage` touch throws a SecurityError, including evaluating the
+// binding itself. That used to crash module init (ProjectState,
+// ThemeState, WarningLevelState) and left the iframe rendering only its
+// empty app background, while the same URL worked fine standalone. So the
+// embed is checked with storage blocked.
+test("book embed shows the diagram and can switch to code, with storage blocked", async ({
   page,
 }) => {
+  await page.addInitScript(() => {
+    Object.defineProperty(window, "localStorage", {
+      get() {
+        throw new DOMException("Access is denied", "SecurityError");
+      },
+      configurable: true,
+    });
+  });
   await page.goto("/book-example?example=drone");
   await expect(page.getByText("flight-controller").first()).toBeVisible();
   await expect(page.getByRole("tablist")).toBeVisible();

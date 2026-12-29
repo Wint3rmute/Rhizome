@@ -8,7 +8,7 @@ import { expect, test } from "./fixtures";
 // Deleting removes the directory, so there is no trash.
 test.use({ serverMode: "folder" });
 
-test("folder mode edits the project directories on disk", async ({
+test("folder mode edits the project directories on disk, and keeps settings in reach on a phone", async ({
   page,
   dataDir,
 }) => {
@@ -37,13 +37,9 @@ test("folder mode edits the project directories on disk", async ({
   await answerAppDialog(page);
   await expect(page).toHaveURL(/\/projects$/);
   await expect(page.getByTestId("trash")).toHaveCount(0);
-});
 
-test("mobile folder mode keeps application settings accessible without an account", async ({
-  page,
-}) => {
+  // On a phone, application settings stay within reach without an account.
   await page.setViewportSize({ width: 390, height: 844 });
-  await page.goto("/projects");
   const expand = page.getByRole("button", { name: "Expand sidebar" });
   const sidebar = page.getByRole("navigation", { name: "Application" });
   await expand.click();

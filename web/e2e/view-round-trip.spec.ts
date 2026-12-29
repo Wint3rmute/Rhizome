@@ -39,7 +39,9 @@ function viewFacts(hcl: string) {
   };
 }
 
-test("browsing views does not rewrite them", async ({ page }) => {
+test("browsing views does not rewrite them, and an edit keeps their own attributes", async ({
+  page,
+}) => {
   // The drone example is the useful fixture here: three of its four views
   // carry a `filter`, and one carries an `annotation` with a `scale`.
   const project = await createFromExample(
@@ -84,19 +86,8 @@ test("browsing views does not rewrite them", async ({ page }) => {
       `${path} lost something by being opened`,
     ).toEqual(facts.get(path));
   }
-});
 
-test("an edit still persists, and keeps the view's own attributes", async ({
-  page,
-}) => {
-  const project = await createFromExample(
-    page,
-    /Quadcopter Drone/,
-    "E2E view round trip",
-  );
-  await page.goto(`/projects/${project}/modeling`);
-  await skipTourIfPresent(page);
-
+  // An edit still persists, and keeps the view's own attributes.
   // Open a filtered view, so an edit has attributes it does not own to lose.
   await page
     .locator("button", { hasText: "ground-control.hcl" })
@@ -105,9 +96,9 @@ test("an edit still persists, and keeps the view's own attributes", async ({
   await expect(page).toHaveURL(/ground-control\.hcl$/);
   await page.waitForTimeout(1000);
 
-  const before = await storedFiles(page);
+  const opened = await storedFiles(page);
   const path = "views/ground-control.hcl";
-  expect(before[path]).toContain("filter {");
+  expect(opened[path]).toContain("filter {");
 
   // Place a component: the smallest edit that must reach disk. Scope to
   // the model tree so only diagram visibility controls are considered.
@@ -120,14 +111,14 @@ test("an edit still persists, and keeps the view's own attributes", async ({
   await checkbox.click();
   await page.waitForTimeout(1500);
 
-  const after = await storedFiles(page);
-  expect(after[path]).not.toBe(before[path]);
+  const edited = await storedFiles(page);
+  expect(edited[path]).not.toBe(opened[path]);
   // The parts the canvas does not model must have survived the rewrite.
-  expect(after[path]).toContain("filter {");
-  expect(after[path]).toContain("max_level");
+  expect(edited[path]).toContain("filter {");
+  expect(edited[path]).toContain("max_level");
   // Toggling one component adds or removes exactly one placed node.
   const nodeCount = (hcl: string) => viewFacts(hcl).nodes.length;
-  expect(nodeCount(after[path])).toBe(
-    nodeCount(before[path]) + (wasChecked ? -1 : 1),
+  expect(nodeCount(edited[path])).toBe(
+    nodeCount(opened[path]) + (wasChecked ? -1 : 1),
   );
 });

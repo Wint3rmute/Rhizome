@@ -86,8 +86,10 @@ test("a tapped component can be dragged", async ({ page }) => {
   expect(await camera(canvas)).toEqual(before);
 });
 
-test("two fingers zoom the diagram, not the page", async ({ page }) => {
-  const { canvas } = await openDrone(page);
+test("two fingers zoom the diagram, not the page, also embedded", async ({
+  page,
+}) => {
+  const { canvas, id } = await openDrone(page);
   const before = await camera(canvas);
   const [x, y] = await centre(canvas);
 
@@ -107,32 +109,26 @@ test("two fingers zoom the diagram, not the page", async ({ page }) => {
     .poll(async () => (await camera(canvas)).width)
     .toBeLessThan(before.width / 2);
   expect(await page.evaluate(() => window.visualViewport?.scale)).toBe(1);
-});
 
-test("an embedded diagram pinches without zooming the page", async ({
-  page,
-}) => {
-  const { id } = await openDrone(page);
+  // An embedded diagram pinches the same.
   await page.goto(`/projects/${id}/embed/drone.hcl`);
-  const canvas = page.locator("svg.diagram-surface");
-  await expect(canvas.getByTestId("diagram-node").first()).toBeVisible();
-  const before = await camera(canvas);
-  const [x, y] = await centre(canvas);
-
+  const embed = page.locator("svg.diagram-surface");
+  await expect(embed.getByTestId("diagram-node").first()).toBeVisible();
+  const framed = await camera(embed);
+  const [ex, ey] = await centre(embed);
   await swipe(
     page,
     [
-      [x - 40, y],
-      [x + 40, y],
+      [ex - 40, ey],
+      [ex + 40, ey],
     ],
     [
-      [x - 120, y],
-      [x + 120, y],
+      [ex - 120, ey],
+      [ex + 120, ey],
     ],
   );
-
   await expect
-    .poll(async () => (await camera(canvas)).width)
-    .toBeLessThan(before.width / 2);
+    .poll(async () => (await camera(embed)).width)
+    .toBeLessThan(framed.width / 2);
   expect(await page.evaluate(() => window.visualViewport?.scale)).toBe(1);
 });
