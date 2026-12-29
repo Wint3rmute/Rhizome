@@ -180,6 +180,51 @@ export const CompletesNames: Story = {
   },
 };
 
+/** Escape closes only the list of names, in either mode: the key goes no
+ * further, so a popup around the box stays open. A click on a name leaves
+ * the caret in the box. */
+export const EscapeClosesOnlyTheList: Story = {
+  play: async ({ canvasElement, args }) => {
+    const canvas = within(canvasElement);
+    const escapes: boolean[] = [];
+    const seen = (event: KeyboardEvent) => {
+      if (event.key === "Escape") escapes.push(event.defaultPrevented);
+    };
+    window.addEventListener("keydown", seen);
+    try {
+      for (const mode of ["rich", "markdown"]) {
+        if (mode === "markdown")
+          await userEvent.click(
+            canvas.getByRole("button", { name: "Switch to Markdown" }),
+          );
+        const box = canvas.getByRole("textbox", { name: "Text" });
+        await userEvent.click(box);
+        await userEvent.keyboard(" @gr");
+        await userEvent.click(
+          await canvas.findByRole("option", { name: "@grace" }),
+        );
+        await expect(
+          canvas.getByRole("textbox", { name: "Text" }),
+        ).toHaveFocus();
+
+        await userEvent.keyboard(" @gr");
+        await canvas.findByRole("option", { name: "@grace" });
+        await userEvent.keyboard("{Escape}");
+        await expect(canvas.queryByRole("option")).toBeNull();
+        await userEvent.keyboard("a");
+        await canvas.findByRole("option", { name: "@grace" });
+        await userEvent.keyboard("{Enter}");
+      }
+    } finally {
+      window.removeEventListener("keydown", seen);
+    }
+    await expect(escapes).toEqual([true, true]);
+    await expect(args.oninput).toHaveBeenLastCalledWith(
+      "@grace  @grace @grace  @grace ",
+    );
+  },
+};
+
 /** Suggestions for what was typed before are gone while new ones load. */
 export const DropsOldSuggestions: Story = {
   args: {
