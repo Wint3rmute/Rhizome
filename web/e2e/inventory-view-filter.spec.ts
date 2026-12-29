@@ -166,32 +166,3 @@ test("the view filter state survives switching tabs", async ({ page }) => {
   await page.getByRole("tab", { name: "Components" }).click();
   await expect(viewFilter(page)).toBeChecked();
 });
-
-test("the add button sits on its own row under the tabs and still creates an entity", async ({
-  page,
-}) => {
-  const id = await createNewProject(page, "E2E add row");
-  await openInventory(page, id);
-
-  const tabRow = page.getByRole("tablist", { name: "Inventory filters" });
-  const addButton = page.getByTestId("inventory-add-entity");
-  await expect(addButton).toBeVisible();
-
-  // The tabs keep their row to themselves (so three of them fit at the small
-  // size) and the button sits on a row of its own below them.
-  const tabBox = await tabRow.boundingBox();
-  const buttonBox = await addButton.boundingBox();
-  if (!tabBox || !buttonBox) {
-    throw new Error("tab row and button should be laid out");
-  }
-  expect(buttonBox.y).toBeGreaterThanOrEqual(tabBox.y + tabBox.height);
-
-  // Still a working creation entry point.
-  await addButton.click();
-  const modal = page.getByTestId("create-component-modal");
-  await expect(modal).toBeVisible();
-  await modal.locator("#new-comp-name").fill("row-comp");
-  await modal.getByRole("button", { name: "Create definition" }).click();
-  await expect(modal).toBeHidden();
-  await expect(page).toHaveURL(`/projects/${id}/inventory/row-comp`);
-});

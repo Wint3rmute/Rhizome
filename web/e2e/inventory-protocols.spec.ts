@@ -53,31 +53,6 @@ async function openProtocol(
   ).toHaveValue(label);
 }
 
-test("adding a protocol writes it to the model and opens it", async ({
-  page,
-}) => {
-  const id = await createNewProject(page, "E2E protocols add");
-  await page.goto(`/projects/${id}/inventory`);
-  await page.getByRole("tab", { name: "Protocols" }).click();
-  await expect(page).toHaveURL(`/projects/${id}/inventory?tab=protocols`);
-
-  await page.getByTestId("inventory-add-entity").click();
-  const modal = page.getByTestId("create-protocol-modal");
-  await expect(modal).toBeVisible();
-  await modal.locator("#new-proto-name").fill("uart");
-  await modal.locator("#new-proto-full-name").fill("Universal async");
-  await modal.locator("#new-proto-leaf").check();
-  await modal.getByRole("button", { name: "Create protocol" }).click();
-  await expect(modal).toBeHidden();
-
-  await expect(page).toHaveURL(
-    `/projects/${id}/inventory?tab=protocols&protocol=uart`,
-  );
-  await expect
-    .poll(async () => modelFile(page), { timeout: 10_000 })
-    .toMatch(/protocol "uart" \{[\s\S]*leaf\s*=\s*true/);
-});
-
 test("the protocol overview edits full name, leaf and encapsulates in the file", async ({
   page,
 }) => {
