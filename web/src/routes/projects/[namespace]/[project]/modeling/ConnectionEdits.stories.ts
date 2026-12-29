@@ -95,6 +95,7 @@ export const Edits: Story = {
       /"link" \{\s+full_name\s+= "Link of alpha"/,
     );
 
+    await user.click(end("to").getByText("Edit port properties"));
     await user.selectOptions(end("to").getByLabelText("Role"), "consumer");
     await project.saves(/port "q" \{\s*role\s*= "consumer"/);
     await fill(end("to").getByLabelText("Port name"), "input");
