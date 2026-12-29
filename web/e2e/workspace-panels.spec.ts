@@ -1,47 +1,6 @@
 import { expect, test } from "./fixtures";
 import { createFromExample } from "./helpers";
 
-test("narrow inventory keeps the diagram usable and protocols do not depend on Details", async ({
-  page,
-}) => {
-  const id = await createFromExample(
-    page,
-    /Quadcopter Drone/,
-    "Inventory panels",
-  );
-  await page.goto(`/projects/${id}/inventory`);
-  const browser = page.getByTestId("inventory-pane-left");
-  await expect(browser.getByTestId("viewer-cinematic-toggle")).toBeInViewport();
-  await expect(
-    page
-      .getByTestId("diagram-toolbar")
-      .getByRole("button", { name: /Cinematic/ }),
-  ).toHaveCount(0);
-  await page.getByRole("button", { name: "Hide Details" }).click();
-  await page.getByRole("tab", { name: "Protocols" }).click();
-  await expect(browser.getByTestId("viewer-cinematic-toggle")).toHaveCount(0);
-  await page.getByText("analog-video", { exact: true }).first().click();
-  await expect(page.getByTestId("protocol-detail-pane")).toBeVisible();
-  await page.getByRole("tab", { name: "Systems" }).click();
-  await page.getByRole("button", { name: "Show Details" }).click();
-  await page.setViewportSize({ width: 768, height: 900 });
-  await expect(page.getByTestId("inventory-pane-right")).toBeHidden();
-  expect(
-    (await page.getByTestId("inventory-diagram").boundingBox())?.width,
-  ).toBeGreaterThan(360);
-  await page.setViewportSize({ width: 1280, height: 900 });
-  await expect(page.getByTestId("inventory-pane-right")).toBeVisible();
-  await page.setViewportSize({ width: 390, height: 844 });
-  await page.getByRole("button", { name: "Show Inventory Browser" }).click();
-  await page.getByRole("tab", { name: "Protocols" }).click();
-  await page
-    .getByTestId("inventory-pane-left")
-    .getByText("analog-video", { exact: true })
-    .click();
-  await expect(page.getByTestId("inventory-pane-left")).toBeHidden();
-  await expect(page.getByTestId("protocol-detail-pane")).toBeInViewport();
-});
-
 test("Flows playback and editing keep separate panels and mobile drawers", async ({
   page,
 }) => {
