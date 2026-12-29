@@ -2,13 +2,15 @@ import type { Meta, StoryObj } from "@storybook/svelte";
 import { page } from "$app/state";
 import * as monaco from "monaco-editor";
 import { expect, fn, spyOn, userEvent, waitFor, within } from "storybook/test";
+import { dialogState } from "../../../../../DialogState.svelte";
 import { get_example_projects } from "../../../../../rhizome_wasm_wrapper";
 import { storyProject } from "../../../../../storyProject";
 import CodePage from "./CodePageHost.svelte";
 import { codePanes } from "./panes";
 
-// The Code page with the drone example's scripts: they run as they are in
-// the editor, by button and by key, and what they find leads to its line.
+// The Code page with the drone example: its scripts run as they are in the
+// editor, by button and by key, what they find leads to its line, and a file
+// deleted here is reported where it is still named.
 const DRONE = "Code scripts";
 const drone = () =>
   storyProject(
@@ -41,7 +43,7 @@ const at = (search: string) => ({
 });
 
 const meta = {
-  title: "Pages/Code/Scripts",
+  title: "Pages/Code/Drone",
   component: CodePage,
   parameters: { layout: "fullscreen", ...at("") },
   args: { projectId: drone().id },
@@ -330,5 +332,50 @@ export const EndlessOutput: Story = {
     await expect(
       within(out.getByLabelText("Log")).getAllByRole("listitem"),
     ).toHaveLength(1001);
+  },
+};
+
+/** A view deleted here is reported against the Flow steps that open it. */
+export const DeletedViewInAFlow: Story = {
+  parameters: at("?file=flows/mission-signal-check.hcl"),
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    const user = userEvent.setup();
+    const missing = () =>
+      monaco.editor
+        .getModelMarkers({})
+        .filter((marker) =>
+          marker.message.includes(
+            "names the view `quadcopter`, which does not exist",
+          ),
+        );
+    await editorIn(canvasElement, /Drone mission signal check/);
+    await expect(missing()).toHaveLength(0);
+
+    const row = canvas
+      .getByRole("button", { name: "quadcopter.hcl" })
+      .closest("li > div");
+    if (!(row instanceof HTMLElement)) throw new Error("no quadcopter.hcl");
+    await user.click(within(row).getByRole("button", { name: "Delete" }));
+    await waitFor(() => expect(dialogState.current?.kind).toBe("confirm"));
+    dialogState.answer(true);
+    await waitFor(() =>
+      expect(
+        canvas.queryByRole("button", { name: "quadcopter.hcl" }),
+      ).toBeNull(),
+    );
+    await user.click(
+      canvas.getByRole("button", { name: "mission-signal-check.hcl" }),
+    );
+    const { editor } = await editorIn(
+      canvasElement,
+      /Drone mission signal check/,
+    );
+    await waitFor(() => expect(missing()).toHaveLength(2));
+    await waitFor(() =>
+      expect(
+        editor.querySelectorAll(".glyph-margin-widgets .codicon-error"),
+      ).not.toHaveLength(0),
+    );
   },
 };

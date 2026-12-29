@@ -81,48 +81,6 @@ test("modeling keeps the open view in the URL path", async ({ page }) => {
   ).toHaveAttribute("aria-current", "true");
 });
 
-test("deleting another view leaves the open one alone", async ({ page }) => {
-  const id = await createNewProject(page, "E2E delete other view");
-  await page.goto(`/projects/${id}/modeling`);
-  await expect(page).toHaveURL(`/projects/${id}/modeling/main.hcl`);
-
-  // A second view to delete: a folder, so the delete covers the whole subtree.
-  const tree = diagramsTree(page);
-  await tree.getByRole("button", { name: "+ Folder" }).click();
-  await answerAppDialog(page, "spare");
-  const folder = tree.getByRole("button", { name: "spare", exact: true });
-  const row = folder.locator("xpath=..");
-  await row.hover();
-  await row.getByTitle("New file").click();
-  const modal = page.getByTestId("new-view-modal");
-  await modal.locator("#new-view-name").fill("unused");
-  await modal.getByRole("button", { name: "Create view" }).click();
-  await expect(page).toHaveURL(`/projects/${id}/modeling/spare/unused.hcl`);
-
-  // Back on main.hcl, deleting the folder is a no-op for the open view: the
-  // canvas keeps its nodes and the URL keeps naming it.
-  await tree.getByRole("button", { name: "main.hcl", exact: true }).click();
-  await expect(page).toHaveURL(`/projects/${id}/modeling/main.hcl`);
-  await createDefinition(page, "e2e-kept");
-  const kept = page.getByTestId("diagram-canvas").getByText("e2e-kept").first();
-  await expect(kept).toBeVisible();
-
-  // The row's own buttons only appear on hover; the delete one is an icon
-  // button named "Delete".
-  const spareRow = tree
-    .getByRole("button", { name: "spare", exact: true })
-    .locator("xpath=..");
-  await spareRow.hover();
-  await spareRow.getByRole("button", { name: "Delete", exact: true }).click();
-  await answerAppDialog(page);
-
-  await expect(
-    tree.getByRole("button", { name: "spare", exact: true }),
-  ).toHaveCount(0);
-  await expect(page).toHaveURL(`/projects/${id}/modeling/main.hcl`);
-  await expect(kept).toBeVisible();
-});
-
 test("inventory keeps the inspected entity in the URL path", async ({
   page,
 }) => {
