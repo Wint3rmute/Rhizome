@@ -5,7 +5,7 @@
 //! connections in either direction and uses each of them at most once.
 
 use super::RealizationFit;
-use crate::model::{ComponentId, ComponentParent, Connection, ConnectionId, Model};
+use crate::model::{ComponentId, Connection, ConnectionId, Model};
 use std::collections::{HashMap, HashSet};
 use std::hash::Hash;
 
@@ -143,17 +143,11 @@ fn places(
 /// on `server` stands for all of `server`, so everything inside is the same
 /// place. Without one, `server/app` and `server/database` are two places.
 fn place(model: &Model, named: &HashSet<ComponentId>, component: ComponentId) -> ComponentId {
-    let mut place = component;
-    let mut current = component;
-    while let Some(ComponentParent::Component(parent)) =
-        model.component(current).and_then(|c| c.parent)
-    {
-        if named.contains(&parent) {
-            place = parent;
-        }
-        current = parent;
-    }
-    place
+    model
+        .ancestors(component)
+        .filter(|parent| named.contains(parent))
+        .last()
+        .unwrap_or(component)
 }
 
 /// For each edge, whether it is on a route from `from` to `to`.

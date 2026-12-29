@@ -202,6 +202,26 @@ impl Model {
         self.components.get(id.0)
     }
 
+    /// The components around `component`, the closest first.
+    pub fn ancestors(&self, component: ComponentId) -> impl Iterator<Item = ComponentId> + '_ {
+        let parent = |id: ComponentId| match self.component(id)?.parent {
+            Some(ComponentParent::Component(parent)) => Some(parent),
+            _ => None,
+        };
+        std::iter::successors(parent(component), move |&id| parent(id))
+    }
+
+    /// The system that `component` is in, at any depth. `None` for a reusable
+    /// definition and its parts, which are in no system.
+    #[must_use]
+    pub fn system_of(&self, component: ComponentId) -> Option<SystemId> {
+        let root = self.ancestors(component).last().unwrap_or(component);
+        match self.component(root)?.parent {
+            Some(ComponentParent::System(system)) => Some(system),
+            _ => None,
+        }
+    }
+
     /// Returns a mutable reference to the component at `id`, or `None` if out of bounds.
     pub fn component_mut(&mut self, id: ComponentId) -> Option<&mut Component> {
         self.components.get_mut(id.0)

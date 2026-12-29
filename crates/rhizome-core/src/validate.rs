@@ -858,18 +858,8 @@ fn validate_view_filter(
 /// `parent` links to the enclosing system. Returns `None` for top-level
 /// reusable definitions, which are placed in no system.
 fn system_label_of(model: &Model, index: usize) -> Option<&str> {
-    let mut current = model.components.get(index)?;
-    loop {
-        match current.parent {
-            None => return None,
-            Some(ComponentParent::System(system)) => {
-                return model.systems.get(system.0).map(|s| s.label.as_str());
-            }
-            Some(ComponentParent::Component(parent)) => {
-                current = model.components.get(parent.0)?;
-            }
-        }
-    }
+    let system = model.system_of(ComponentId(index))?;
+    model.systems.get(system.0).map(|s| s.label.as_str())
 }
 
 /// Build a view validation diagnostic carrying the offending `file` and the
