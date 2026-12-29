@@ -12,6 +12,7 @@
 
 ### Fix
 
+- **server**: reject oversized and ambiguous Sentry envelope headers
 - **web**: stop the save status flickering between saving and saved
 - **web**: keep the bottom bar's network status at one width
 - **web**: stop showing the last project in the tab title after leaving it
