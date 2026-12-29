@@ -1,6 +1,6 @@
 import type { Meta, StoryObj } from "@storybook/svelte";
 import { tick } from "svelte";
-import { expect, userEvent, within } from "storybook/test";
+import { expect, fn, userEvent, waitFor, within } from "storybook/test";
 import {
   clearCurrentProject,
   createProjectWithMainFile,
@@ -11,7 +11,12 @@ import {
 import { openProjectFs } from "../vfs/fs";
 import { projectSlug } from "../vfs/slug";
 import { localProjectId } from "../vfs/projectId";
+import { storedOnlyHere } from "../storyStorage";
+import { THEME_STORAGE_KEY } from "../theme";
+import { toastState } from "../ToastState.svelte";
+import { getDiagnosticsPanelRequest } from "./diagnosticsPanelRequest.svelte";
 import { requestPalette } from "./paletteRequest.svelte";
+import { getShortcutsHelpRequest } from "./shortcutsHelpRequest.svelte";
 import ProjectPalette from "./ProjectPalette.svelte";
 
 // Exercise the shared host with real project commands and files.
@@ -32,11 +37,13 @@ component "sensor" {
   icon      = "microchip"
   color     = "teal"
   leaf      = true
+  port "out" {}
 }
 
 component "pump" {
   full_name = "Moves fluid"
   leaf      = true
+  port "in" {}
 }
 
 system "demo" {
@@ -48,6 +55,11 @@ system "demo" {
 
   instance "pump" {
     source = "pump"
+  }
+
+  connection "pipe" {
+    from = "sensor/out"
+    to   = "pump/in"
   }
 }
 `;
@@ -79,10 +91,15 @@ async function ensureHostProject(): Promise<void> {
   await setCurrentProject(HOST_PROJECT_ID);
 }
 
+const goto = fn();
+
 const meta = {
   title: "Commands/PaletteHost",
   component: ProjectPalette,
-  parameters: { layout: "fullscreen" },
+  parameters: {
+    layout: "fullscreen",
+    sveltekit_experimental: { navigation: { goto } },
+  },
   args: { projectId: HOST_PROJECT_ID },
   beforeEach: [ensureHostProject],
   afterEach: [clearCurrentProject],
@@ -433,5 +450,164 @@ export const EscapeCloses: Story = {
     await expect(
       canvas.queryByTestId("command-palette"),
     ).not.toBeInTheDocument();
+  },
+};
+
+// Picks rows one after another, and says where each one leads.
+function leads(rows: Record<string, string>): NonNullable<Story["play"]> {
+  return async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    for (const [name, url] of Object.entries(rows)) {
+      await openVia();
+      await userEvent.click(
+        await canvas.findByRole("option", { name: new RegExp(`^${name}`) }),
+      );
+      await expect(goto).toHaveBeenLastCalledWith(url);
+      await expect(canvas.queryByRole("dialog")).toBeNull();
+    }
+  };
+}
+
+const PROJECT_URL = `/projects/${HOST_PROJECT_ID}`;
+
+export const RowsLeadToPagesAndFiles: Story = {
+  tags: ["no-vrt"],
+  args: { pathname: `${PROJECT_URL}/overview` },
+  play: async (context) => {
+    // Inside a project it offers Go to Projects, not every project.
+    await openVia();
+    const canvas = within(context.canvasElement);
+    await canvas.findByRole("option", { name: /^Go to Projects/ });
+    await expect(
+      canvas.queryByRole("option", { name: /^Open Project:/ }),
+    ).toBeNull();
+    await userEvent.keyboard("{Escape}");
+    await leads({
+      "Go to Inventory": `${PROJECT_URL}/inventory`,
+      "Go to project settings": `${PROJECT_URL}/settings`,
+      "Go to Projects": "/projects",
+      "Open Application Settings": "/settings",
+      "main.hcl": `${PROJECT_URL}/code?file=main.hcl`,
+      "views/drone/engine.hcl": `${PROJECT_URL}/modeling/drone/engine.hcl`,
+    })(context);
+  },
+};
+
+export const ViewsOpenAsTextOnCode: Story = {
+  tags: ["no-vrt"],
+  args: { pathname: `${PROJECT_URL}/code` },
+  play: leads({
+    "views/main.hcl": `${PROJECT_URL}/code?file=views%2Fmain.hcl`,
+  }),
+};
+
+export const RowsLeadToDefinitions: Story = {
+  tags: ["no-vrt"],
+  args: { pathname: `${PROJECT_URL}/inventory` },
+  play: async (context) => {
+    const canvas = within(context.canvasElement);
+    // Inventory offers definitions and no files; a full name finds one.
+    await openVia();
+    await canvas.findByRole("option", { name: /^Go to system demo/ });
+    await expect(
+      canvas.queryByRole("option", { name: /^main\.hcl/ }),
+    ).toBeNull();
+    await userEvent.keyboard("Moves fluid");
+    await waitFor(() =>
+      expect(
+        canvas.getByRole("option", { name: /^Go to component pump/ }),
+      ).toHaveAttribute("aria-selected", "true"),
+    );
+    await userEvent.keyboard("{Enter}");
+    await expect(goto).toHaveBeenLastCalledWith(
+      `${PROJECT_URL}/inventory/pump`,
+    );
+    await leads({
+      "Go to component sensor": `${PROJECT_URL}/inventory/sensor`,
+      "Go to system demo": `${PROJECT_URL}/inventory/demo`,
+    })(context);
+  },
+};
+
+export const RowsLeadToConnections: Story = {
+  tags: ["no-vrt"],
+  args: { pathname: `${PROJECT_URL}/connections` },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await openVia();
+    await canvas.findByRole("option", { name: /^Go to connection pipe/ });
+    await expect(
+      canvas.queryByRole("option", { name: /^main\.hcl/ }),
+    ).toBeNull();
+    await userEvent.keyboard("pipe");
+    await waitFor(() =>
+      expect(
+        canvas.getByRole("option", { name: /^Go to connection pipe/ }),
+      ).toHaveAttribute("aria-selected", "true"),
+    );
+    await userEvent.keyboard("{Enter}");
+    await expect(goto).toHaveBeenLastCalledWith(
+      `${PROJECT_URL}/connections/pipe/`,
+    );
+    await expect(canvas.queryByRole("dialog")).toBeNull();
+  },
+};
+
+/** A search marks what it matched in a row. */
+export const MarksTheMatch: Story = {
+  tags: ["no-vrt"],
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await openVia();
+    await canvas.findByRole("option", { name: /^views\/drone\/engine\.hcl/ });
+    await userEvent.keyboard("engine");
+    const row = await canvas.findByRole("option", {
+      name: /^views\/drone\/engine\.hcl/,
+    });
+    await waitFor(() =>
+      expect(row.querySelector("mark")).toHaveTextContent("engine"),
+    );
+  },
+};
+
+export const ActionsReachTheApp: Story = {
+  tags: ["no-vrt"],
+  beforeEach: () =>
+    storedOnlyHere(
+      THEME_STORAGE_KEY,
+      document.documentElement.dataset.theme ?? "dark",
+    ),
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    const pick = async (name: string) => {
+      await userEvent.keyboard("{Control>}k{/Control}");
+      await userEvent.click(await canvas.findByRole("option", { name }));
+    };
+    // The same keys close it again.
+    await userEvent.keyboard("{Control>}k{/Control}");
+    await canvas.findByRole("dialog");
+    await userEvent.keyboard("{Control>}k{/Control}");
+    await expect(canvas.queryByRole("dialog")).toBeNull();
+
+    const panel = getDiagnosticsPanelRequest().generation;
+    await pick("Toggle diagnostics");
+    await expect(getDiagnosticsPanelRequest().generation).toBe(panel + 1);
+    const help = getShortcutsHelpRequest().generation;
+    await pick("Keyboard shortcuts");
+    await expect(getShortcutsHelpRequest().generation).toBe(help + 1);
+
+    // Three steps lead back to the theme it started with.
+    const theme = () => document.documentElement.dataset.theme;
+    const seen: (string | undefined)[] = [];
+    for (let i = 0; i < 3; i++) {
+      await pick("Cycle theme");
+      seen.push(theme());
+      // Kept for the next visit.
+      await expect(localStorage.getItem(THEME_STORAGE_KEY)).toBe(theme());
+      await expect(toastState.toasts.at(-1)?.message).toBe(
+        `Changed theme to ${theme() ?? ""}`,
+      );
+    }
+    await expect(seen.sort()).toEqual(["dark", "light", "netrunner"]);
   },
 };
