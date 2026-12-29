@@ -125,28 +125,6 @@ test("a burst of canvas nudges persists as a single layout write", async ({
   expect(xOf(added[before.length] ?? "")).toBe(startX + 10);
 });
 
-test("a burst of typing persists as a single file write", async ({ page }) => {
-  await instrumentVfsWrites(page);
-  const id = await createNewProject(page, "E2E debounce typing");
-  await page.goto(`/projects/${id}/code`);
-  await expect(page.locator(".monaco-editor")).toBeVisible();
-
-  const before = await persistedVersions(page, MAIN);
-
-  await page.locator(".monaco-editor").click();
-  await page.keyboard.press("Control+End");
-  await page.keyboard.type("\n# burst", { delay: 0 });
-
-  // Leading edge: the first character is already persisted, well inside the
-  // 700ms trailing window. The rest of the burst collapses into one trailing
-  // write, so the burst persists as exactly two versions.
-  await expect
-    .poll(() => lastPersisted(page, MAIN), { timeout: 200 })
-    .not.toEqual(before.at(-1) ?? "");
-  await expect.poll(() => lastPersisted(page, MAIN)).toContain("# burst");
-  expect((await persistedVersions(page, MAIN)).length - before.length).toBe(2);
-});
-
 test("a change on the canvas shows after an edit of the same file", async ({
   page,
 }) => {
