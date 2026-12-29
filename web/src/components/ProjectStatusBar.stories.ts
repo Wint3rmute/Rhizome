@@ -1,5 +1,10 @@
 import type { Meta, StoryObj } from "@storybook/svelte";
-import { expect, within } from "storybook/test";
+import { expect, userEvent, within } from "storybook/test";
+import { storedOnlyHere } from "../storyStorage";
+import {
+  setWarningLevel,
+  WARNING_LEVEL_STORAGE_KEY,
+} from "../WarningLevelState.svelte";
 import { storyProject } from "../storyProject";
 import ProjectStatusBar from "./ProjectStatusBar.svelte";
 
@@ -31,6 +36,7 @@ export default meta;
 type Story = StoryObj<typeof meta>;
 
 export const ScoreAndStrictness: Story = {
+  beforeEach: () => storedOnlyHere(WARNING_LEVEL_STORAGE_KEY, '"component"'),
   play: async ({ canvasElement }) => {
     const bar = within(
       await within(canvasElement).findByTestId("diagnostics-status-bar"),
@@ -38,6 +44,13 @@ export const ScoreAndStrictness: Story = {
     await expect(
       await bar.findByTitle(/Architecture maturity/),
     ).toBeInTheDocument();
-    await expect(bar.getByLabelText("Strictness")).toBeVisible();
+    // A strictness picked here is kept for the next visit.
+    const strictness = bar.getByLabelText("Strictness");
+    await expect(strictness).toHaveValue("component");
+    await userEvent.selectOptions(strictness, "business");
+    await expect(localStorage.getItem(WARNING_LEVEL_STORAGE_KEY)).toBe(
+      '"business"',
+    );
+    setWarningLevel("component");
   },
 };

@@ -44,10 +44,8 @@ export function warningLevelLabel(level: WarningLevel): string {
   return WARNING_LEVEL_LABELS[level];
 }
 
-function readInitialWarningLevel(): WarningLevel {
-  // safeGetItem: cross-site iframes with blocked third-party storage throw
-  // on any localStorage touch — fall back to the default level.
-  const raw = safeGetItem(WARNING_LEVEL_STORAGE_KEY);
+/** The level a stored entry names; a missing or corrupt one is the default. */
+export function storedWarningLevel(raw: string | null): WarningLevel {
   if (raw === null) return DEFAULT_WARNING_LEVEL;
   // Machine-written entries are JSON-encoded; tolerate bare hand-edited
   // ones. Anything else (garbage, unknown names, wrong types) is corrupt.
@@ -62,7 +60,11 @@ function readInitialWarningLevel(): WarningLevel {
     : DEFAULT_WARNING_LEVEL;
 }
 
-let warningLevel = $state<WarningLevel>(readInitialWarningLevel());
+// safeGetItem: cross-site iframes with blocked third-party storage throw on
+// any localStorage touch — fall back to the default level.
+let warningLevel = $state<WarningLevel>(
+  storedWarningLevel(safeGetItem(WARNING_LEVEL_STORAGE_KEY)),
+);
 
 function persistWarningLevel(level: WarningLevel): void {
   safeSetItem(WARNING_LEVEL_STORAGE_KEY, JSON.stringify(level));
