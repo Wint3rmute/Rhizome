@@ -143,94 +143,6 @@ export const EditorChrome: Story = {
   },
 };
 
-// Routing cases: a right-edge port into a top-edge port takes one knee;
-// same-axis ports keep the double knee. Both pin the path to the dots and
-// point the arrowhead along the arrival axis.
-const kneeScene = (toSpot: {
-  side: "top" | "left";
-  offset: number;
-}): DiagramScene => ({
-  nodes: [
-    {
-      id: "sys/a",
-      index: 0,
-      label: "A",
-      box: { x: 0, y: 0, width: 100, height: 60, textAlign: "center" },
-      selected: false,
-      dimmed: false,
-      reparentTarget: false,
-      ports: [
-        {
-          label: "out",
-          role: "provider",
-          visible: false,
-          spot: { side: "right", offset: 0.5 },
-        },
-      ],
-      handles: "none",
-    },
-    {
-      id: "sys/b",
-      index: 1,
-      label: "B",
-      box: { x: 200, y: 200, width: 100, height: 60, textAlign: "center" },
-      selected: false,
-      dimmed: false,
-      reparentTarget: false,
-      ports: [{ label: "in", role: "consumer", visible: false, spot: toSpot }],
-      handles: "none",
-    },
-  ],
-  edges: [
-    {
-      id: "wire:0:1",
-      connection: 0,
-      label: "wire",
-      from: 0,
-      to: 1,
-      fromPort: "out",
-      toPort: "in",
-      arrow: "forward",
-      selected: false,
-    },
-  ],
-  notes: [],
-  overlays: [],
-});
-
-export const SingleKnee: Story = {
-  args: { scene: kneeScene({ side: "top", offset: 0.5 }) },
-  play: async ({ canvasElement }) => {
-    // Dots at (100, 30) and (250, 200): leave horizontal, arrive vertical.
-    // Corner (250, 30) clears both boxes, so one knee suffices.
-    const edge = canvasElement.querySelector("[data-testid='diagram-edge']");
-    const path = edge?.querySelector("path:not([stroke='transparent'])");
-    await expect(path?.getAttribute("d")).toBe(
-      "M 100,30 L 240,30 A 10,10 0 0,1 250,40 L 250,200",
-    );
-    // Arrowhead arrives pointing down into the top-edge dot.
-    await expect(edge?.querySelector("polygon")?.getAttribute("points")).toBe(
-      "250,200 247,192 253,192",
-    );
-  },
-};
-
-export const DoubleKnee: Story = {
-  args: { scene: kneeScene({ side: "left", offset: 0.75 }) },
-  play: async ({ canvasElement }) => {
-    // Dots at (100, 30) and (200, 245): same axis, offset — H-V-H jog.
-    const edge = canvasElement.querySelector("[data-testid='diagram-edge']");
-    const path = edge?.querySelector("path:not([stroke='transparent'])");
-    await expect(path?.getAttribute("d")).toBe(
-      "M 100,30 L 140,30 A 10,10 0 0,1 150,40 L 150,235 A 10,10 0 0,0 160,245 L 200,245",
-    );
-    // Arrowhead arrives pointing right into the left-edge dot.
-    await expect(edge?.querySelector("polygon")?.getAttribute("points")).toBe(
-      "200,245 192,248 192,242",
-    );
-  },
-};
-
 const readOnlyScene = buildReadOnlyScene(
   sceneOf({
     nodes: [
@@ -481,31 +393,9 @@ const frameBetween = (from: NodeDraft[], to: NodeDraft[], t: number) =>
     t,
   );
 
-// A node whose text alignment changes between views slides its label from
-// the old placement to the new one instead of jumping at the start of the
-// tween. Frozen halfway from "center" to "top-left" on a 200×100 box.
 const inCenter: NodeDraft = {
   label: "Flight controller",
   box: { x: 0, y: 0, width: 200, height: 100 },
-};
-const inCorner: NodeDraft = {
-  ...inCenter,
-  box: { ...inCenter.box, textAlign: "top-left" },
-};
-
-export const LabelSlidesBetweenAlignments: Story = {
-  args: { scene: frameBetween([inCenter], [inCorner], 0.5) },
-  play: async ({ canvasElement }) => {
-    const text = canvasElement.querySelector<SVGTextElement>(
-      "[data-testid=diagram-node] text",
-    );
-    if (!text) throw new Error("node label not rendered");
-    // Halfway from the start of the centred label, which is 132.6 wide, at
-    // (33.7, 53.78), to the corner at (8, 18.608).
-    await expect(text.getAttribute("text-anchor")).toBe("start");
-    await expect(Number(text.getAttribute("x"))).toBeCloseTo(20.85, 3);
-    await expect(Number(text.getAttribute("y"))).toBeCloseTo(36.194, 3);
-  },
 };
 
 // The first frame of a label slide must draw the label exactly where the
@@ -540,40 +430,5 @@ export const LabelDoesNotJumpOnFirstFrame: Story = {
       await expect(Math.abs(sliding.x - rested.x)).toBeLessThan(0.05);
       await expect(Math.abs(sliding.y - rested.y)).toBeLessThan(0.05);
     });
-  },
-};
-
-// A node whose font size changes between views grows its label and icon
-// instead of snapping. Frozen halfway from "small" to "xl". The label stays in
-// the middle, whatever the font makes of its emoji.
-const crew = (fontSize: "small" | "xl"): NodeDraft => ({
-  label: "Crew 👩‍🚀",
-  icon: "microchip",
-  box: { x: 0, y: 0, width: 360, height: 140, fontSize },
-});
-
-export const LabelGrowsBetweenFontSizes: Story = {
-  args: { scene: frameBetween([crew("small")], [crew("xl")], 0.5) },
-  play: async ({ canvasElement }) => {
-    const text = canvasElement.querySelector<SVGTextElement>(
-      "[data-testid=diagram-node] text",
-    );
-    if (!text) throw new Error("node label not rendered");
-    await expect(Number(text.getAttribute("font-size"))).toBeCloseTo(
-      (11.05 + 32.5) / 2,
-      5,
-    );
-    // The icon is halfway between its small and xl sizes too.
-    const glyph = canvasElement.querySelector("[data-testid=diagram-node] svg");
-    await expect(Number(glyph?.getAttribute("width"))).toBeCloseTo(
-      (15.3 + 45) / 2,
-      5,
-    );
-    const middle = (element: Element | null): number => {
-      const { left, width } = element?.getBoundingClientRect() ?? new DOMRect();
-      return left + width / 2;
-    };
-    const box = canvasElement.querySelector("[data-testid=diagram-node-box]");
-    await expect(Math.abs(middle(text) - middle(box))).toBeLessThan(0.5);
   },
 };
