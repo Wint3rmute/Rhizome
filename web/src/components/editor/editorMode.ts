@@ -4,12 +4,14 @@ import { safeGetItem, safeSetItem } from "../../safeStorage";
 
 export type EditorMode = "rich" | "markdown";
 
-const STORAGE_KEY = "RHIZOME_EDITOR_MODE";
+export const EDITOR_MODE_STORAGE_KEY = "RHIZOME_EDITOR_MODE";
 
 export function getEditorMode(): EditorMode {
-  return safeGetItem(STORAGE_KEY) === "markdown" ? "markdown" : "rich";
+  return safeGetItem(EDITOR_MODE_STORAGE_KEY) === "markdown"
+    ? "markdown"
+    : "rich";
 }
 
 export function setEditorMode(mode: EditorMode): void {
-  safeSetItem(STORAGE_KEY, mode);
+  safeSetItem(EDITOR_MODE_STORAGE_KEY, mode);
 }

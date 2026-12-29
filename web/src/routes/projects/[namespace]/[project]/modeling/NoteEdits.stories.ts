@@ -1,7 +1,8 @@
 import type { Meta, StoryObj } from "@storybook/svelte";
 import { expect, spyOn, userEvent, waitFor, within } from "storybook/test";
-import { setEditorMode } from "../../../../../components/editor/editorMode";
+import { EDITOR_MODE_STORAGE_KEY } from "../../../../../components/editor/editorMode";
 import { storyProject } from "../../../../../storyProject";
+import { storedOnlyHere } from "../../../../../storyStorage";
 import { noteHitBox, pinCanvasSize } from "./diagramStoryCanvas";
 import ModelingPage from "./ModelingPage.svelte";
 
@@ -42,12 +43,8 @@ const meta = {
   parameters: { layout: "fullscreen" },
   tags: ["no-vrt"],
   args: { projectId: project.id },
-  loaders: [
-    () => {
-      setEditorMode("markdown");
-      return project.seed();
-    },
-  ],
+  beforeEach: () => storedOnlyHere(EDITOR_MODE_STORAGE_KEY, "markdown"),
+  loaders: [() => project.seed()],
 } satisfies Meta<typeof ModelingPage>;
 
 export default meta;
