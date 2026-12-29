@@ -20,8 +20,7 @@ const node = (path: string, x: number, y: number, w = 160, h = 100) =>
 const view = (system: string, nodes: string) =>
   `view "${system}" {\n  system = "${system}"\n${nodes}}\n`;
 
-const linked = storyProject("Port drag", {
-  "main.hcl": `component "sensor" {
+const SENSOR_HUB = `component "sensor" {
   leaf = true
   port "data" {
     protocol = "mqtt"
@@ -46,10 +45,25 @@ system "demo" {
     to   = "hub/in"
   }
 }
-`,
+`;
+
+const linked = storyProject("Port drag", {
+  "main.hcl": SENSOR_HUB,
   "views/demo.hcl": view(
     "demo",
     node("demo/sensor", 100, 300) + node("demo/hub", 600, 300),
+  ),
+});
+
+// The same, with the sensor's port placed by hand on its top side.
+const placed = storyProject("Port resize", {
+  "main.hcl": SENSOR_HUB,
+  "views/demo.hcl": view(
+    "demo",
+    node("demo/sensor", 100, 300, 200, 100).replace(
+      "  }\n",
+      '\n    port "data" {\n      side   = "top"\n      offset = 0.25\n    }\n  }\n',
+    ) + node("demo/hub", 600, 300),
   ),
 });
 
@@ -224,6 +238,33 @@ export const DragAPort: Story = {
     await waitFor(async () =>
       expect(await linked.read("views/demo.hcl")).not.toContain('port "data"'),
     );
+  },
+};
+
+/** Growing a box keeps its hand-placed port where it is, rather than
+ * stretching it along with the box. */
+export const ResizeKeepsPlacedPorts: Story = {
+  args: { projectId: placed.id },
+  loaders: [() => placed.seed()],
+  play: async ({ canvasElement }) => {
+    const { select, dot, drag } = await open(canvasElement);
+    await select("sensor");
+    const sensor = placedNode(canvasElement, "sensor");
+    const before = rectOf(sensor);
+    const spot = centerOf(rectOf(await dot("data")));
+    const corner = sensor.querySelectorAll(
+      '[data-testid="diagram-resize-handle"]',
+    )[7];
+    if (!corner) throw new Error("no bottom-right resize handle");
+    await drag(corner, 120, 40);
+    await waitFor(() =>
+      expect(rectOf(placedNode(canvasElement, "sensor")).width).toBeGreaterThan(
+        before.width + 60,
+      ),
+    );
+    const after = centerOf(rectOf(await dot("data")));
+    await expect(Math.abs(after.x - spot.x)).toBeLessThan(2);
+    await expect(Math.abs(after.y - spot.y)).toBeLessThan(2);
   },
 };
 
