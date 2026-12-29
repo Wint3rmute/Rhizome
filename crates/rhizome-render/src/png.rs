@@ -14,25 +14,42 @@ impl Picture {
     /// # Errors
     /// Fails if the picture is too large at this scale, or can't be drawn.
     pub fn png(&self, scale: u8) -> Result<Vec<u8>, PictureError> {
-        let scale = f32::from(scale);
-        let tree = Tree::from_str(&self.svg, &Options::default(), &Resolvers::default())
-            .map_err(|error| PictureError::Png(error.to_string()))?;
-        let size = tree
-            .size()
-            .to_int_size()
-            .scale_by(scale)
-            .filter(|size| {
-                let pixels = u64::from(size.width()).saturating_mul(u64::from(size.height()));
-                pixels <= MAX_PIXELS
-            })
-            .ok_or(PictureError::Size)?;
-        let mut pixels = Pixmap::new(size.width(), size.height()).ok_or(PictureError::Size)?;
-        let transform = Transform::from_scale(scale, scale);
-        resvg::render(&tree, transform, &mut pixels.as_mut());
-        pixels
-            .encode_png()
+        rasterize(&self.tree()?, f32::from(scale))
+    }
+
+    /// The picture as a PNG file, with one pixel for each unit of the canvas,
+    /// or fewer to keep both sides within `max_side` pixels.
+    ///
+    /// # Errors
+    /// Fails if the picture can't be drawn.
+    pub fn png_within(&self, max_side: u16) -> Result<Vec<u8>, PictureError> {
+        let tree = self.tree()?;
+        let longest = tree.size().width().max(tree.size().height());
+        rasterize(&tree, (f32::from(max_side) / longest).min(1.0))
+    }
+
+    fn tree(&self) -> Result<Tree, PictureError> {
+        Tree::from_str(&self.svg, &Options::default(), &Resolvers::default())
             .map_err(|error| PictureError::Png(error.to_string()))
     }
+}
+
+fn rasterize(tree: &Tree, scale: f32) -> Result<Vec<u8>, PictureError> {
+    let size = tree
+        .size()
+        .to_int_size()
+        .scale_by(scale)
+        .filter(|size| {
+            let pixels = u64::from(size.width()).saturating_mul(u64::from(size.height()));
+            pixels <= MAX_PIXELS
+        })
+        .ok_or(PictureError::Size)?;
+    let mut pixels = Pixmap::new(size.width(), size.height()).ok_or(PictureError::Size)?;
+    let transform = Transform::from_scale(scale, scale);
+    resvg::render(tree, transform, &mut pixels.as_mut());
+    pixels
+        .encode_png()
+        .map_err(|error| PictureError::Png(error.to_string()))
 }
 
 #[cfg(test)]
@@ -66,6 +83,16 @@ mod tests {
             let size = 190 * u32::from(scale);
             assert_eq!((pixels.width(), pixels.height()), (size, size));
             assert_eq!(color(&pixels, 0, 0), "#0a0a0a");
+        }
+    }
+
+    #[test]
+    fn a_png_within_a_size_is_made_smaller_but_never_larger() {
+        // 190 by 190 units.
+        for (max_side, side) in [(1000, 190), (95, 95)] {
+            let png = picture(Theme::Light, false).png_within(max_side).unwrap();
+            let pixels = Pixmap::decode_png(&png).unwrap();
+            assert_eq!((pixels.width(), pixels.height()), (side, side));
         }
     }
 

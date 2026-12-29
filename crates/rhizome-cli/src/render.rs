@@ -6,11 +6,9 @@ use std::path::PathBuf;
 
 use anyhow::Context as _;
 use clap::{Args, ValueEnum};
-use rhizome_core::{
-    Connection, ConnectionId, Diagnostic, DiagnosticCode, Model, Source, ViewDefinition,
-    is_view_source, parse_views,
-};
-use rhizome_render::{Breakdown, Drawing, Look, Picture, Scene, Theme};
+use rhizome_core::{Diagnostic, DiagnosticCode, Model, ViewDefinition};
+use rhizome_render::diagram::{find_view, views};
+use rhizome_render::{Diagram, Drawing, Look, Picture, Theme};
 
 use crate::cli::{Checked, Cli, Results, check, report};
 
@@ -94,16 +92,6 @@ pub(crate) fn run_render(cli: &Cli, args: &RenderArgs, color: bool) -> i32 {
     report(cli, &checked.diagnostics, &results, color)
 }
 
-/// A view or a breakdown.
-struct Diagram<'a> {
-    /// Its name, which its file has too.
-    label: &'a str,
-    /// The title of the picture.
-    title: &'a str,
-    /// What to draw.
-    scene: Scene,
-}
-
 /// Writes a file for each diagram that `args` asks for, and adds its path to
 /// `files`.
 fn render(checked: &Checked, args: &RenderArgs, files: &mut Vec<PathBuf>) -> anyhow::Result<()> {
@@ -134,18 +122,17 @@ fn diagrams<'a>(
 ) -> anyhow::Result<Vec<Diagram<'a>>> {
     let mut diagrams = Vec::new();
     if args.connections.is_empty() || !args.views.is_empty() {
-        diagrams.extend(chosen(views, &args.views)?.into_iter().map(|view| Diagram {
-            label: &view.label,
-            title: title(&view.full_name, &view.label),
-            scene: Scene::of_view(model, view),
-        }));
+        let chosen = chosen(views, &args.views)?.into_iter();
+        diagrams.extend(chosen.map(|view| Diagram::of_view(model, view)));
     }
-    let mut connections: Vec<ConnectionId> = Vec::new();
     for name in &args.connections {
-        let id = connection(model, name)?;
-        if !connections.contains(&id) {
-            connections.push(id);
-            diagrams.push(breakdown(model, id)?);
+        let diagram = Diagram::of_connection(model, name)?;
+        // The same connection by its label and by its path.
+        if !diagrams
+            .iter()
+            .any(|drawn| std::ptr::eq(drawn.label, diagram.label))
+        {
+            diagrams.push(diagram);
         }
     }
     let mut labels = HashSet::new();
@@ -158,27 +145,6 @@ fn diagrams<'a>(
     Ok(diagrams)
 }
 
-/// The full name of something, or its label if it has none.
-const fn title<'a>(full_name: &'a str, label: &'a str) -> &'a str {
-    if full_name.is_empty() {
-        label
-    } else {
-        full_name
-    }
-}
-
-/// The views in the files of a project.
-fn views(sources: &[Source]) -> anyhow::Result<Vec<ViewDefinition>> {
-    let mut views = Vec::new();
-    for source in sources
-        .iter()
-        .filter(|source| is_view_source(&source.filename))
-    {
-        views.extend(parse_views(&source.content)?);
-    }
-    Ok(views)
-}
-
 /// The views with one of `labels`, or all of them when there are no labels.
 fn chosen<'a>(
     views: &'a [ViewDefinition],
@@ -186,72 +152,10 @@ fn chosen<'a>(
 ) -> anyhow::Result<Vec<&'a ViewDefinition>> {
     anyhow::ensure!(!views.is_empty(), "the project has no views");
     for label in labels {
-        let known: Vec<&str> = views.iter().map(|view| view.label.as_str()).collect();
-        anyhow::ensure!(
-            known.contains(&label.as_str()),
-            "no view is called `{label}`, only `{}`",
-            known.join("`, `")
-        );
+        find_view(views, label)?;
     }
     let is_chosen = |view: &&ViewDefinition| labels.is_empty() || labels.contains(&view.label);
     Ok(views.iter().filter(is_chosen).collect())
-}
-
-/// The connection that `name` is the label or the whole path of. With a label, one
-/// in a system comes before those in reusable components, as in the web app.
-fn connection(model: &Model, name: &str) -> anyhow::Result<ConnectionId> {
-    let paths = model.connection_addresses();
-    let connections = (0..).map(ConnectionId).zip(&model.connections).zip(&paths);
-    let mut named: Vec<(ConnectionId, &Connection, &str)> = connections
-        .map(|((id, connection), path)| (id, connection, path.as_str()))
-        .filter(|(_, connection, path)| connection.label == name || *path == name)
-        .collect();
-    // No label has a slash.
-    let root = name.split_once('/').map(|(root, _)| root);
-    if root.is_none()
-        && named
-            .iter()
-            .any(|(_, connection, _)| is_placed(model, connection))
-    {
-        named.retain(|(_, connection, _)| is_placed(model, connection));
-    }
-    match (&named[..], root) {
-        ([], _) => anyhow::bail!("no connection is called `{name}`"),
-        ([(id, ..)], _) => Ok(*id),
-        (_, Some(root)) => anyhow::bail!(
-            "`{name}` is a connection in the system `{root}` and another in the component \
-             `{root}`: rename one of these two"
-        ),
-        (_, None) => {
-            let paths: Vec<&str> = named.iter().map(|(_, _, path)| *path).collect();
-            anyhow::bail!(
-                "several connections are called `{name}`, choose one of `{}`",
-                paths.join("`, `")
-            )
-        }
-    }
-}
-
-/// Whether a connection is in a system, and not in a reusable component.
-fn is_placed(model: &Model, connection: &Connection) -> bool {
-    model.system_of(connection.from.component).is_some()
-}
-
-/// The breakdown of a connection, as the web app shows it at first.
-fn breakdown(model: &Model, id: ConnectionId) -> anyhow::Result<Diagram<'_>> {
-    let connection = model.connection(id).context("no such connection")?;
-    let label = &connection.label;
-    anyhow::ensure!(
-        !connection.is_delegation,
-        "`{label}` delegates a port inside its component, so it has no breakdown"
-    );
-    let breakdown = Breakdown::new(model, id);
-    let scene = breakdown.and_then(|all| all.scene(all.first_blocker(), usize::MAX));
-    Ok(Diagram {
-        label,
-        title: title(&connection.full_name, label),
-        scene: scene.with_context(|| format!("cannot follow the connection `{label}`"))?,
-    })
 }
 
 /// The file that shows `diagram`.
@@ -272,7 +176,8 @@ mod tests {
     use super::*;
     use crate::cli::{Command, run};
     use clap::Parser as _;
-    use rhizome_core::WarningLevel;
+    use rhizome_core::{Source, WarningLevel};
+    use rhizome_render::diagram::find_connection as connection;
 
     const PROJECT: &str = r#"
         component "motor" { full_name = "Motor" }
@@ -497,7 +402,8 @@ mod tests {
         );
         // The label alone means the one in the system.
         let cable = connection(&model, "cable").unwrap();
-        assert!(is_placed(&model, model.connection(cable).unwrap()));
+        let from = model.connection(cable).unwrap().from.component;
+        assert!(model.system_of(from).is_some());
         assert!(connection(&model, "drone/bridge").is_ok());
     }
 
