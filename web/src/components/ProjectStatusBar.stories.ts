@@ -6,6 +6,7 @@ import {
   WARNING_LEVEL_STORAGE_KEY,
 } from "../WarningLevelState.svelte";
 import { storyProject } from "../storyProject";
+import ProjectModelProvider from "./ProjectModelProvider.svelte";
 import ProjectStatusBar from "./ProjectStatusBar.svelte";
 
 // The bar under every project page, fed by the project's compile: its score
@@ -27,8 +28,14 @@ const meta = {
   title: "Overview/ProjectStatusBar",
   component: ProjectStatusBar,
   tags: ["no-vrt"],
-  // The project the global decorator compiles for the bar.
-  args: { projectId: project.id },
+  // The bar reads the project it is in from the provider the app puts
+  // around pages.
+  decorators: [
+    () => ({
+      Component: ProjectModelProvider,
+      props: { projectId: project.id },
+    }),
+  ],
   loaders: [() => project.seed()],
 } satisfies Meta<typeof ProjectStatusBar>;
 
