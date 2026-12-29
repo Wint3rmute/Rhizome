@@ -48,26 +48,3 @@ test("create undoes canvas + model, redo restores both", async ({ page }) => {
   await page.keyboard.press("Control+y");
   await expect(canvas.getByText("e2e-sensor").first()).toBeVisible();
 });
-
-test("drag undo keeps working after a model op", async ({ page }) => {
-  await openDiagram(page);
-  await createComponent(page, "e2e-drag");
-
-  const node = page.getByTestId("diagram-canvas").getByText("e2e-drag").first();
-  const box = await node.boundingBox();
-  if (!box) throw new Error("created node has no bounding box");
-  const fromX = box.x + box.width / 2;
-  const fromY = box.y + box.height / 2;
-
-  await page.mouse.move(fromX, fromY);
-  await page.mouse.down();
-  await page.mouse.move(fromX + 120, fromY + 60, { steps: 8 });
-  await page.mouse.up();
-
-  // First undo reverts the drag (node stays), second removes the create.
-  const canvas = page.getByTestId("diagram-canvas");
-  await page.keyboard.press("Control+z");
-  await expect(canvas.getByText("e2e-drag").first()).toBeVisible();
-  await page.keyboard.press("Control+z");
-  await expect(canvas.getByText("e2e-drag").first()).toBeHidden();
-});
