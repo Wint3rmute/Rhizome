@@ -726,9 +726,19 @@ test("repair a VPN hop and undo from the realization picker without leaving phot
   const pane = page.getByTestId("connections-pane-right");
   const title = page.getByTestId("connection-breakdown").locator("h1");
   await chart.getByRole("button", { name: /thinkcentre-vpn/ }).click();
-  await pane
-    .getByRole("button", { name: "Remove realization thinkcentre-wan" })
-    .click();
+  const remove = pane.getByRole("button", {
+    name: "Remove realization thinkcentre-wan",
+  });
+  await remove.click();
+  const dialog = page.getByRole("dialog", { name: "Remove hop?" });
+  await expect(dialog).toContainText("thinkcentre-wan");
+  await expect(dialog).toContainText("thinkcentre-vpn");
+  await expect(dialog).toContainText("incomplete");
+  await dialog.getByText("Cancel", { exact: true }).click();
+  await expect(dialog).toBeHidden();
+  await expect(pane.getByTestId("realization-status")).toHaveText("Complete");
+  await remove.click();
+  await dialog.getByRole("button", { name: "Remove hop" }).click();
   await expect(pane.getByTestId("realization-status")).toHaveText("Incomplete");
   const picker = pane.getByLabel("Add realization");
   const candidate = picker

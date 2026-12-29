@@ -41,7 +41,7 @@
   );
   const gap = $derived(rows.every((r) => !r.node?.onRoute));
   const columns =
-    "[--timeline-col-start:3.1rem] [--timeline-col-end:minmax(0,1fr)]";
+    "[--timeline-col-start:1.5rem] [--timeline-col-end:minmax(0,1fr)]";
 </script>
 
 {#if rows.length > 1 && !sequence && rows[0]?.node}
@@ -81,7 +81,7 @@
       {#if sequence}
         {#if i}<hr />{/if}
         <span class="timeline-start text-muted whitespace-nowrap me-2">
-          Hop {i + 1}
+          {i + 1}
         </span>
       {/if}
       <span

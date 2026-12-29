@@ -247,8 +247,8 @@ export const HopsOneAfterTheOther: Story = {
 
     // One hop is open at a time.
     const [hop1, hop2] = attributes().getAllByTestId("realized-by-row");
-    await expect(hop1).toHaveTextContent(/Hop 1.*cable-1/);
-    await expect(hop2).toHaveTextContent(/Hop 2.*cable-2/);
+    await expect(hop1).toHaveTextContent(/^1.*cable-1/);
+    await expect(hop2).toHaveTextContent(/^2.*cable-2/);
     const second = await openRow("cable-2");
     const first = await openRow("cable-1");
     await waitFor(() => expect(second.querySelector("dl")).not.toBeVisible());
