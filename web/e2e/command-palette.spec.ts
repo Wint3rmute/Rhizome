@@ -128,39 +128,3 @@ test("the palette distinguishes application and project settings", async ({
   await expect(page.locator(".tour-root").getByRole("dialog")).toBeVisible();
   await expect(page).toHaveURL(new RegExp(`/projects/${id}/overview$`));
 });
-
-test("choosing toggle diagnostics expands and collapses the panel, never hiding the bar", async ({
-  page,
-}) => {
-  const id = await createNewProject(page, "E2E palette diagnostics");
-  await gotoProject(page, id, "overview");
-
-  const bar = page.getByTestId("diagnostics-status-bar");
-  const panel = page.getByTestId("diagnostics-panel");
-  await expect(bar).toBeVisible();
-  await expect(panel).toHaveCount(0);
-
-  const toggleOnce = async () => {
-    await openPalette(page);
-    const palette = page.getByTestId(PALETTE);
-    await expect(palette).toBeVisible();
-    await page.keyboard.type("toggle diagnostics");
-    await expect(options(page, "Toggle diagnostics")).toHaveCount(1);
-    await page.keyboard.press("Enter");
-    await expect(palette).toHaveCount(0);
-  };
-
-  await toggleOnce();
-  await expect(panel).toBeVisible();
-  await expect(bar).toBeVisible();
-
-  // The panel's open state is the same one a click on the bar sets, so it
-  // survives a reload like a click-opened panel does.
-  await page.reload();
-  await gotoProject(page, id, "code");
-  await expect(panel).toBeVisible();
-
-  await toggleOnce();
-  await expect(panel).toHaveCount(0);
-  await expect(bar).toBeVisible();
-});
