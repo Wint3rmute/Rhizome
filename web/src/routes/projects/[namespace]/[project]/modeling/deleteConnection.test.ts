@@ -158,6 +158,31 @@ system "demo" {
       { definition: "parent", port: "outer", component: "p" },
     ]);
   });
+
+  it("offers a definition's own port when the definition is an endpoint", () => {
+    const found = request(
+      `
+component "child" {
+  leaf = true
+  port "inner" {}
+}
+component "parent" {
+  port "outer" { external = true }
+  instance "c" { source = "child" }
+  connection "delegation" {
+    from = "./outer"
+    to   = "c/inner"
+  }
+}
+system "demo" {}
+`,
+      "delegation",
+    );
+    expect(found).toBeDefined();
+    expect(found?.removablePorts).toContainEqual(
+      expect.objectContaining({ definition: "parent", port: "outer" }),
+    );
+  });
 });
 
 describe("deleteConnectionRequest with the view's connection", () => {

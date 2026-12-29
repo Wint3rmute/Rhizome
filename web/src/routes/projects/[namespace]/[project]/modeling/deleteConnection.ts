@@ -94,7 +94,7 @@ export function buildDeleteConnectionRequest(
   // component itself when it is a definition.
   function definitionIndex(componentIndex: number): number | undefined {
     const source = components[componentIndex]?.source;
-    if (source === undefined || source === "") return componentIndex;
+    if (source == null || source === "") return componentIndex;
     return raw.definitions.find((index) => components[index]?.label === source);
   }
 
