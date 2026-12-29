@@ -16,6 +16,8 @@
     testid,
     open = false,
     summary,
+    marker,
+    tail,
     details,
     ...rest
   }: {
@@ -34,6 +36,8 @@
     /** Whether it starts open. */
     open?: boolean;
     summary: Snippet;
+    marker?: Snippet | undefined;
+    tail?: Snippet | undefined;
     details?: Snippet | undefined;
   } & HTMLLiAttributes = $props();
 
@@ -55,11 +59,14 @@
 </script>
 
 {#snippet head()}
-  <Icon icon={builtin(icon)} class="shrink-0 {look.icon} {iconClass}" />
+  {#if !marker}
+    <Icon icon={builtin(icon)} class="shrink-0 {look.icon} {iconClass}" />
+  {/if}
   <span class="block min-w-0 flex-1">{@render summary()}</span>
 {/snippet}
 
 <li data-testid={testid} {...rest}>
+  {@render marker?.()}
   {#if details}
     <details
       class="collapse collapse-arrow open:overflow-visible outline-none!"
@@ -80,6 +87,7 @@
       {@render head()}
     </div>
   {/if}
+  {@render tail?.()}
 </li>
 
 <style>

@@ -905,6 +905,9 @@ test("the hops of a route are offered one after the other", async ({
     .toMatch(/realized_by\s*=\s*\["cable-1", "cable-2"\]/);
 
   // One hop is open at a time.
+  const rows = connection.getByTestId("realized-by-row");
+  await expect(rows.nth(0)).toContainText(/Hop 1.*cable-1/);
+  await expect(rows.nth(1)).toContainText(/Hop 2.*cable-2/);
   const second = await openRealization(page, "cable-2");
   const first = await openRealization(page, "cable-1");
   await expect(second.locator("dl")).toBeHidden();
