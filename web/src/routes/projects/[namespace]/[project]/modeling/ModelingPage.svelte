@@ -4123,7 +4123,7 @@
 
   const inspectorRoute = $derived.by(() => {
     const connection = selectedConnectionInspector?.connection;
-    if (!model || !connection || connection.realized_by.length < 2)
+    if (!model || !connection || connection.realized_by.length === 0)
       return undefined;
     const index = connectionIndex(model);
     const root = connectionByRef(index, connection.ref);

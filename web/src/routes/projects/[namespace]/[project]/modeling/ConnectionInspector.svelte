@@ -2,7 +2,6 @@
   import type { Snippet } from "svelte";
   import type { Occurrence } from "../connections/breakdown";
   import RealizationTimeline from "../connections/RealizationTimeline.svelte";
-  import AccordionItem from "../../../../../components/AccordionItem.svelte";
   import ComponentIcon from "../../../../../components/ComponentIcon.svelte";
   import EntityHeader from "../../../../../components/EntityHeader.svelte";
   import Tag from "../../../../../components/Tag.svelte";
@@ -225,20 +224,22 @@
     return target.complete ? COMPLETE : INCOMPLETE;
   }
 
-  let realizedRows = $derived(
-    connection.realized_by.map((ref) => {
+  const realizedRows = $derived.by(() => {
+    const steps = route?.steps ?? [];
+    const refs = steps.length
+      ? steps.map((step) => step.entry.ref)
+      : connection.realized_by;
+    return refs.map((ref, i) => {
       const target = connectionByRef(connections, ref);
       return {
         ref,
+        node: steps[i],
         target,
         state: completeness(target),
         shown: shownLabels.includes(ref.label),
       };
-    }),
-  );
-
-  // Opens one realization at a time.
-  const accordion = $props.id();
+    });
+  });
 
   // The candidates under a heading each, so the hops that lead from one end to
   // the other come before the rest of the model.
@@ -403,14 +404,6 @@
     </button>
   </div>
 {/snippet}
-{#snippet canvasDetails(node: Occurrence)}
-  {const row = $derived(
-    realizedRows.find(
-      (r) => connectionRefKey(r.ref) === connectionRefKey(node.entry.ref),
-    ),
-  )}
-  {#if row}{@render rowDetails(row)}{/if}
-{/snippet}
 {#snippet realization()}
   <div class="space-y-2 pt-1" data-testid="realization">
     {const state = $derived(completeness(connection))}
@@ -464,55 +457,20 @@
     {/if}
 
     {@render context?.()}
-    {#if route && route.steps.length}
-      {#if route.steps.length > 1}<span class="text-xs text-muted">
-          {route.steps.length} hops
+    {#if realizedRows.length}
+      {#if realizedRows.length > 1}<span class="text-xs text-muted">
+          {realizedRows.length} hops
         </span>{/if}
-      <RealizationTimeline
-        {...route}
-        {readonly}
-        preview={previewHop}
-        details={inspectHop ? undefined : canvasDetails}
-        select={(node) =>
-          inspectHop ? inspectHop(node) : onselect?.(node.entry.ref)}
-        remove={(node) => removeRealization(connectionRefKey(node.entry.ref))}
-      />
-    {:else if realizedRows.length > 0}
-      <!-- Another connection starts with every row closed. The list cancels
-             the pane's padding, so its hairlines run from edge to edge. -->
       {#key connectionRefKey(connection.ref)}
-        <ul
-          class="-mx-4 my-3 divide-y divide-line border-y border-line text-xs"
-          data-testid="realized-by-list"
-        >
-          {#each realizedRows as row (connectionRefKey(row.ref))}
-            <AccordionItem
-              icon={row.state.icon}
-              iconClass={row.state.ink}
-              size="sm"
-              {accordion}
-              testid="realized-by-row"
-            >
-              {#snippet summary()}
-                <span class="sr-only">{row.state.word}</span>
-                <span class="block font-mono font-medium wrap-anywhere">
-                  {refPath(row.ref)}
-                </span>
-                {#if row.target !== undefined}
-                  <span class="block font-mono text-muted wrap-anywhere">
-                    {@render fromTo(
-                      keyWithinRoot(row.target.from),
-                      keyWithinRoot(row.target.to),
-                    )}
-                  </span>
-                {/if}
-              {/snippet}
-              {#snippet details()}
-                {@render rowDetails(row)}
-              {/snippet}
-            </AccordionItem>
-          {/each}
-        </ul>
+        <RealizationTimeline
+          rows={realizedRows}
+          keys={route?.keys ?? []}
+          {readonly}
+          preview={previewHop}
+          details={inspectHop ? undefined : rowDetails}
+          select={inspectHop}
+          remove={(node) => removeRealization(connectionRefKey(node.entry.ref))}
+        />
       {/key}
     {/if}
 
