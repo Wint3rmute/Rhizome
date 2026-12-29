@@ -22,6 +22,7 @@
 export type ShortcutScope =
   | "global"
   | "modeling"
+  | "connections"
   | "inventory"
   | "interfaces"
   | "gallery"
@@ -32,6 +33,7 @@ export type ShortcutScope =
 export const SCOPES: readonly { scope: ShortcutScope; label: string }[] = [
   { scope: "global", label: "Everywhere" },
   { scope: "modeling", label: "Modeling" },
+  { scope: "connections", label: "Connections" },
   { scope: "inventory", label: "Inventory" },
   { scope: "interfaces", label: "Interfaces" },
   { scope: "gallery", label: "Overview gallery" },
@@ -327,6 +329,25 @@ export const SHORTCUTS = [
     label: "Redo a rename",
     mutates: true,
     inDialog: true,
+  },
+
+  {
+    id: "connections.undo",
+    scope: "connections",
+    chords: [k("z", { mod: true })],
+    label: "Undo an edit",
+    mutates: true,
+  },
+  {
+    id: "connections.redo",
+    scope: "connections",
+    chords: [
+      k("y", { mod: true }),
+      k("z", { mod: true, shift: true }),
+      k("y", { mod: true, shift: true }),
+    ],
+    label: "Redo an edit",
+    mutates: true,
   },
 
   // ── Interfaces ────────────────────────────────────────────────────────

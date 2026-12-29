@@ -5,7 +5,7 @@
     compile_system,
   } from "../../../../../rhizome_wasm_wrapper";
   import Breakdown from "./Breakdown.svelte";
-  import ConnectionWorkspace from "./ConnectionWorkspace.svelte";
+
   import { breakdown, connectionIndex } from "./breakdown";
 
   let {
@@ -52,14 +52,8 @@
   const exampleProject = $derived(example());
 </script>
 
-<ConnectionWorkspace
+<Breakdown
   {projectId}
-  index={exampleProject.index}
-  selected={exampleProject.root}
->
-  <Breakdown
-    {projectId}
-    graph={exampleProject.graph}
-    source={exampleProject.source}
-  />
-</ConnectionWorkspace>
+  graph={exampleProject.graph}
+  source={exampleProject.source}
+/>

@@ -8,16 +8,18 @@
     selected,
     select,
     projectId,
+    onopen,
   }: {
     graph: Breakdown;
     selected: Occurrence;
     select: (node: Occurrence) => void;
     projectId: string;
+    onopen: () => void;
   } = $props();
 
   const entry = $derived(selected.entry);
   const payload = $derived(selected.parent?.entry.protocol);
-  const protocol = $derived(graph.protocols.get(entry.protocol ?? ""));
+
   const blocks = $derived(selected.status === "blocker");
   // Only one use of a shared connection has the hops that realize it.
   const expanded = $derived(selected.copies[0]);
@@ -27,15 +29,8 @@
 
 <!-- What is missing and where to fix it comes first: on a narrow screen the
      rest is out of sight. -->
-<div class="grid gap-5 @min-[600px]:grid-cols-3 text-sm wrap-anywhere">
+<div class="space-y-2 text-xs wrap-anywhere">
   <section class="space-y-1">
-    <h2 class="panel-section-title mb-2">
-      {blocks
-        ? "Why incomplete"
-        : entry.realized_by.length
-          ? "Realized by"
-          : "Realization"}
-    </h2>
     {#if blocks}
       <p class="text-warning-ink">
         <!-- eslint-disable-next-line svelte/no-at-html-tags -- html is escaped by renderMessage (see markdownRenderer.ts) -->
@@ -46,39 +41,11 @@
           ? "Add a realizing connection, or mark the protocol as a leaf if this is the final layer."
           : "Give both ports the same defined protocol."}
       </p>
-    {:else if protocol?.leaf}
-      <p>
-        <code class="inline-code">{protocol.label}</code> is a leaf. No further hops
-        are required.
-      </p>
-    {:else if entry.blocking}
-      <p class="text-warning-ink">
-        First blocked by <code class="inline-code">{entry.blocking.label}</code>
-      </p>
     {/if}
     {#if expanded && expanded !== selected && hops.length}
       <button class="link" type="button" onclick={() => select(expanded)}>
         Show shared realization
       </button>
-    {:else}
-      {#each selected.children as child (child)}
-        <p>
-          <button class="link" type="button" onclick={() => select(child)}>
-            <code class="inline-code">{pathOf(child.entry)}</code>
-          </button>
-          <span
-            class={child.entry.complete ? "text-muted" : "text-warning-ink"}
-          >
-            · {child.entry.complete ? "Complete" : "Incomplete"}
-          </span>
-          {#if !child.onRoute}<span class="text-warning-ink">
-              · Off route
-            </span>{/if}
-          {#if child.compatible === false}<span class="text-warning-ink">
-              · Incompatible
-            </span>{/if}
-        </p>
-      {/each}
     {/if}
     {#if selected.copies.length > 1}
       <p class="text-muted mt-2">Shared by</p>
@@ -93,8 +60,12 @@
     <p class="flex flex-wrap gap-x-4 gap-y-1 pt-1">
       <a class="link" href={codeHref(projectId, entry.line)}>Open in Code</a>
       {#if selected.parent}
-        <a class="link" href={connectionHref(projectId, entry.ref)}>
-          Open its own breakdown
+        <a
+          class="link"
+          onclick={onopen}
+          href={connectionHref(projectId, entry.ref)}
+        >
+          Open as root
         </a>
       {/if}
     </p>
@@ -133,31 +104,8 @@
         </div>
       </div>
     {/each}
-    {#if entry.full_name && entry.full_name !== entry.ref.label}<p
-        class="text-muted"
-      >
-        {entry.full_name}
-      </p>{/if}
   </section>
   <section class="space-y-1">
-    <h2 class="panel-section-title mb-2">Protocol &amp; route</h2>
-    {#if protocol}
-      <p>
-        <code class="inline-code">{protocol.label}</code> · {protocol.leaf
-          ? "Leaf protocol"
-          : "Requires realization"}
-      </p>
-      <!-- With a single one, "can carry" below says the same. -->
-      {#if protocol.encapsulates.some((name) => name !== payload)}
-        <p class="text-muted">
-          Encapsulates {#each new Set(protocol.encapsulates) as name, i (name)}{i
-              ? ", "
-              : ""}<code class="inline-code">{name}</code>{/each}
-        </p>
-      {/if}
-    {:else}
-      <p>No resolved protocol</p>
-    {/if}
     {#if selected.parent}
       {#if selected.compatible === undefined}
         <p>Carrier check skipped because a protocol is unresolved.</p>

@@ -184,3 +184,41 @@ it("explains unresolved ports even when there are hops below the blocker", () =>
     "W022",
   ]);
 });
+
+it("numbers a single route in traversal order and preserves shared occurrences", async () => {
+  const g = graph(
+    await readFile(resolve(repo, "examples/homelab/main.hcl"), "utf8"),
+    "photos",
+  );
+  const vpn = g.root.children[0];
+  const wan = vpn?.children[1]?.children[0];
+  const other = vpn?.children[0]?.children[0];
+  if (!vpn || !wan || !other) throw new Error("Missing homelab route");
+  expect(g.steps(vpn).map((n) => n.reversed)).toEqual([false, true]);
+  expect(g.steps(wan).map((n) => n.entry.ref.label)).toEqual([
+    "ethernet",
+    "home-uplink",
+    "ovh-uplink",
+  ]);
+  expect(g.steps(wan)[1]?.parent).toBe(wan);
+  expect(g.steps(other).map((n) => n.entry.ref.label)).toEqual([
+    "wifi",
+    "home-uplink",
+    "ovh-uplink",
+  ]);
+});
+
+it("does not number gaps or parallel siblings as a path", () => {
+  for (const source of [
+    sample.replace('from = "a/e"', 'from = "d/e"'),
+    sample
+      .replace('from = "c/e"', 'from = "a/e"')
+      .replace('to = "c/e"', 'to = "b/e"'),
+  ]) {
+    const g = graph(source, "top");
+    expect(g.steps(g.root).map((h) => h.reversed)).toEqual([
+      undefined,
+      undefined,
+    ]);
+  }
+});

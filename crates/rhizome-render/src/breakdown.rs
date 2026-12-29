@@ -61,6 +61,10 @@ pub struct Hop<'a> {
     /// The place where it ends in that route.
     #[cfg_attr(feature = "typescript", tsify(type = "number"))]
     pub to: ComponentId,
+    /// Direction of travel in a single continuous route. Absent for the
+    /// root and for siblings that cannot be read as a single sequence.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub reversed: Option<bool>,
     /// Whether that route can use it.
     pub on_route: bool,
     /// Whether it can carry its parent. Unknown if either has no protocol.
@@ -140,6 +144,7 @@ impl<'a> Breakdown<'a> {
                 depth,
                 from: place.from,
                 to: place.to,
+                reversed: None,
                 on_route: place.on_route,
                 compatible: place.compatible,
                 status: status_of(declared, *completeness.get(id.0)?),
@@ -166,7 +171,7 @@ impl<'a> Breakdown<'a> {
             model,
             keys: model.component_keys(),
         };
-        breakdown.list = layout::list(&breakdown);
+        breakdown.list = layout::list(&mut breakdown);
         Some(breakdown)
     }
 

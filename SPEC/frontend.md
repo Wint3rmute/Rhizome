@@ -353,9 +353,11 @@ It goes straight to the first connection of the list. Only a project without
 connections shows an empty page.
 The resizable left pane lists the project's connections. Search by label, full
 name, scope, endpoint path or protocol. Selecting a result keeps the search
-and opens the breakdown on the right. On a phone the list and breakdown take
-turns using the available width. Tapping the current connection returns to
-its breakdown. On this page the Ctrl-K palette lists the same connections, with
+and opens the breakdown in the center. The right Inspector edits a selected
+hop independently of the root named in the URL. **Open as root** follows that
+hop in its own scope. Both panes collapse and resize. When the diagram would
+have less than 600 px beside two usable panes, the panes become drawers.
+Tapping the current connection closes the browser drawer. On this page the Ctrl-K palette lists the same connections, with
 no files, and finds one by its name, full name or protocol. Choosing one opens
 its breakdown. In the breakdown, each hop is immediately followed by its visible descendants
 in route order. Parallel alternatives retain their declaration order.
@@ -368,7 +370,7 @@ a definition. When more than one matches, the user chooses the scope. Links
 can address a specific copy or definition with `?scope=<scopePath>` and retain
 the project's revision or baseline.
 
-The breakdown is a read-only Rhizome diagram with the grid, component boxes,
+The breakdown is an interactive Rhizome diagram with the grid, component boxes,
 port labels and connections of Modeling. [`rhizome-render`](architecture.md#rhizome-render)
 lays it out, and [`rhizome render --connection`](cli.md#render--diagrams-as-pictures)
 draws the same as a file. A column represents a place under the
@@ -405,7 +407,7 @@ the first occurrence, with a link to it from the other occurrences.
 Recompiling the same connection preserves the open tab, layer limit, scroll
 position and selected path, including which occurrence of a shared hop was selected.
 If a hop disappears, selection moves to its nearest remaining ancestor. Another
-connection starts with **Details**, all of its layers and its own selection.
+connection starts with **Checks**, all of its layers and its own selection.
 
 The page opens on the first blocking connection, with buttons for every
 independent cause. Selecting a hop shows its ancestors, endpoint ports and
@@ -414,6 +416,19 @@ declarations with links into Code. **Checks** lists relevant compiler warnings
 at the project's warning level. A route gap or incompatible carrier can appear
 on a complete connection. Delegations and projects that fail to compile show
 an explanation and a source link instead of a diagram.
+
+The Inspector shares connection, port and realization editing with Modeling.
+A change uses project history (Ctrl/Cmd+Z and redo), including any rename
+across views and flows. The compiled model drives the diagram and checks.
+Removing a realizing hop only removes the reference. Deleting a connection
+requires confirmation. Read-only projects retain navigation.
+
+For a continuous multi-hop realization the two inspectors show a vertical
+timeline numbered from the inspected connection's source. Each row gives the
+status and endpoints in traversal order, even when the declared arrow points
+backwards. Parallel alternatives and gaps remain unnumbered. In Connections,
+hover or focus previews the occurrence and activating it inspects the hop.
+In Modeling the row expands to offer its details and canvas actions.
 
 ### Adding a realization
 

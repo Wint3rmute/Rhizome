@@ -15,10 +15,12 @@
     selected,
     limit,
     select,
+    preview,
   }: {
     graph: Breakdown;
     selected: Occurrence;
     limit: number;
+    preview: Occurrence | undefined;
     select: (node: Occurrence) => void;
   } = $props();
   let available = $state(0);
@@ -26,13 +28,22 @@
   // The diagram and the paper it is on. The list needs neither.
   const wide = $derived(available >= 600);
   const paper = $derived(
-    wide ? graph.sheet(selected, limit, available, room) : undefined,
+    wide
+      ? graph.sheet(
+          preview && preview.depth <= limit ? preview : selected,
+          limit,
+          available,
+          room,
+        )
+      : undefined,
   );
 
   // Another connection, or more or fewer of its layers, is another view: the
   // diagram glides there, as between two diagrams in Modeling.
   const root = $derived(JSON.stringify(graph.root.entry.ref));
-  const viewKey = $derived(`${root} ${String(limit)}`);
+  const viewKey = $derived(
+    JSON.stringify([root, limit, graph.list(limit).map((n) => n.id)]),
+  );
 
   let region: HTMLElement;
   let anchor = $state<HTMLElement>();
@@ -60,8 +71,14 @@
   // occurrence of a shared link), the number of layers or the switch between
   // diagram and list changes. A recompile replaces every hop and must not
   // move the viewport.
+  // A phone initially measures the list before the panes become drawers.
+  // Reveal the row again once it has its final wrapping width.
   const inView = $derived(
-    JSON.stringify([ancestry(selected).map((n) => n.entry.ref), limit, wide]),
+    JSON.stringify([
+      ancestry(selected).map((n) => n.entry.ref),
+      limit,
+      wide ? "diagram" : available,
+    ]),
   );
   $effect(() => {
     void inView;
@@ -119,7 +136,9 @@
         type="button"
         aria-pressed={node === selected}
         onclick={() => select(node)}
-        class="w-full text-left flex items-center justify-between gap-2 p-3 border-b border-line aria-pressed:bg-(--accent-tint)"
+        class="{node === preview
+          ? 'bg-base-300'
+          : ''} w-full text-left flex items-center justify-between gap-2 p-3 border-b border-line aria-pressed:bg-(--accent-tint)"
         style:padding-left={Math.min(node.depth, 5) * 14 + "px"}
       >
         <span class="min-w-0 flex flex-col gap-1">

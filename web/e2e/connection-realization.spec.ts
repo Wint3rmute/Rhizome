@@ -315,7 +315,7 @@ test("the breakdown glides to another connection and to fewer layers", async ({
   await expectMiddle("ovh");
   await expect(box("thinkcentre")).toHaveCount(0);
   // What was chosen for the last connection is not carried over.
-  await expect(page.getByRole("tab", { name: "Details" })).toHaveAttribute(
+  await expect(page.getByRole("tab", { name: /Checks/ })).toHaveAttribute(
     "aria-selected",
     "true",
   );
@@ -342,6 +342,7 @@ test("the breakdown glides to another connection and to fewer layers", async ({
   await page.setViewportSize({ width: 1024, height: 768 });
   const top = async () => (await chart.boundingBox())?.y;
   const before = await top();
+  await page.getByRole("button", { name: "Show Connections" }).click();
   await open("thinkcentre-vpn");
   await expect(layers).toBeVisible();
   expect(await top()).toBe(before);
@@ -401,7 +402,7 @@ test("the details keep their height, can be resized and hidden, and the diagram 
     page.getByRole("navigation", { name: "Realization path" }),
   ).toContainText(/laptop-wan.*wifi/);
   // Any tab brings the details back at the same height, also the current one.
-  await page.getByRole("tab", { name: "Details" }).click();
+  await page.getByRole("tab", { name: /Checks/ }).click();
   await expect(details).toBeVisible();
   expect(await heightOf(details)).toBe(tallest);
 });
@@ -577,7 +578,9 @@ test("the inspector opens the full realization, including its HCL", async ({
   const chart = page.getByRole("region", { name: "Realization diagram" });
   await chart.getByRole("button", { name: /http-request/ }).click();
   await expect(page.getByText("https can carry payment.")).toBeVisible();
-  await expect(page.getByText("Encapsulates payment, https")).toBeVisible();
+  await expect(
+    page.getByTestId("protocol-attributes").getByText("payment, https"),
+  ).toBeVisible();
   await page.getByRole("tab", { name: "HCL" }).click();
   await expect(page.locator("pre").first()).toContainText(
     'connection "http-request"',
@@ -651,7 +654,7 @@ system "banking" {
   ).toBeVisible();
   const chart = page.getByRole("region", { name: "Realization diagram" });
   await chart.getByRole("button", { name: /http-request/ }).click();
-  await page.getByRole("link", { name: "Open its own breakdown" }).click();
+  await page.getByRole("link", { name: "Open as root" }).click();
   await expect(
     page.getByRole("heading", { name: /banking\/west.*http-request/ }),
   ).toBeVisible();
@@ -911,4 +914,73 @@ test("the hops of a route are offered one after the other", async ({
     "ethernet is a leaf protocol",
   );
   await expect(picker).toHaveCount(0);
+});
+
+test("repair a VPN hop, traverse its ordered route and undo without leaving photos", async ({
+  page,
+}) => {
+  const id = await createFromExample(page, /homelab/i, "E2E edit breakdown");
+  await page.goto(`/projects/${id}/connections/photos/`);
+  const chart = page.getByRole("region", { name: "Realization diagram" });
+  const pane = page.getByTestId("connections-pane-right");
+  const route = pane.getByTestId("realized-by-row");
+  const title = page.getByTestId("connection-breakdown").locator("h1");
+  await chart.getByRole("button", { name: /thinkcentre-vpn/ }).click();
+  await pane
+    .getByRole("button", { name: "Remove realization thinkcentre-wan" })
+    .click();
+  await expect(pane.getByTestId("realization-status")).toHaveText("Incomplete");
+  const picker = pane.getByLabel("Add realization");
+  const candidate = picker
+    .locator("option")
+    .filter({ hasText: /^thinkcentre-wan:/ });
+  await picker.selectOption({ label: await candidate.innerText() });
+  await expect(pane.getByTestId("realization-status")).toHaveText("Complete");
+  await route.getByRole("button", { name: /^thinkcentre-wan/ }).click();
+  await expect(route).toHaveCount(3);
+  await expect(route.nth(0)).toContainText(
+    /Hop 1.*ethernet.*thinkcentre.*router/,
+  );
+  await expect(route.nth(1)).toContainText(
+    /Hop 2.*home-uplink.*router.*internet/,
+  );
+  await expect(route.nth(2)).toContainText(/Hop 3.*ovh-uplink.*internet.*ovh/);
+  await route
+    .nth(1)
+    .getByRole("button", { name: /^home-uplink/ })
+    .click();
+  await expect(
+    page.getByRole("navigation", { name: "Realization path" }),
+  ).toContainText(/thinkcentre-wan.*home-uplink/);
+  await page.locator("body").press("ControlOrMeta+z");
+  await expect(pane.getByTestId("connection-name-input")).toHaveValue(
+    "thinkcentre-vpn",
+  );
+  await expect(pane.getByTestId("realization-status")).toHaveText("Incomplete");
+  await page.locator("body").press("ControlOrMeta+Shift+z");
+  await expect(pane.getByTestId("realization-status")).toHaveText("Complete");
+  await expect(title).toContainText("photos");
+});
+
+test("renaming a hop follows its declaration and preserves the root through undo", async ({
+  page,
+}) => {
+  const id = await createNewProject(page, "E2E rename hop");
+  await replaceModel(page, MODEL);
+  await page.goto(`/projects/${id}/connections/fund-transfer/`);
+  const diagram = page.getByRole("region", { name: "Realization diagram" });
+  await diagram.getByRole("button", { name: /http-request/ }).click();
+  await page.getByRole("tab", { name: "HCL" }).click();
+  const input = page.getByTestId("connection-name-input");
+  await input.fill("secure-request");
+  await input.press("Enter");
+  const path = page.getByRole("navigation", { name: "Realization path" });
+  await expect(path).toContainText(/fund-transfer.*secure-request/);
+  await expect(page.locator("pre").first()).toContainText(
+    'connection "secure-request"',
+  );
+  await expect(page).toHaveURL(/\/connections\/fund-transfer\/$/);
+  await page.locator("body").press("ControlOrMeta+z");
+  await expect(path).toContainText(/fund-transfer.*http-request/);
+  await expect(input).toHaveValue("http-request");
 });

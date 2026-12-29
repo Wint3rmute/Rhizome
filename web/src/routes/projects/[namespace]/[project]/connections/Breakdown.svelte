@@ -21,13 +21,27 @@
   import BreakdownLegend from "./BreakdownLegend.svelte";
   import { codeHref } from "./connectionLink";
   import RealizationDiagram from "./RealizationDiagram.svelte";
-  import HopDetails from "./HopDetails.svelte";
+  import ConnectionWorkspace from "./ConnectionWorkspace.svelte";
+  import HopInspector from "./HopInspector.svelte";
+  import type { ProjectModel } from "../../../../../ProjectModel.svelte";
+  let workspace: ConnectionWorkspace;
+  let preview = $state.raw<Occurrence>();
 
   let {
+    query = $bindable(""),
     projectId,
     graph,
     source,
-  }: { projectId: string; graph: Breakdown; source: string } = $props();
+    project,
+    follow,
+  }: {
+    query?: string;
+    projectId: string;
+    graph: Breakdown;
+    source: string;
+    project?: ProjectModel;
+    follow?: (rename: import("./connectionEdits").ConnectionRename) => void;
+  } = $props();
   const root = $derived(graph.root.entry);
   // The diagram glides from one connection to the next, so this component
   // stays when the connection changes. What was chosen for the last one goes:
@@ -37,8 +51,8 @@
     void connection;
     return initial;
   }
-  const tabs = ["Details", "HCL", "Checks"] as const;
-  let tab = $derived(perConnection<(typeof tabs)[number]>("Details"));
+  const tabs = ["HCL", "Checks"] as const;
+  let tab = $derived(perConnection<(typeof tabs)[number]>("Checks"));
   // A recompile replaces every occurrence. Keep the path, since a shared
   // hop can occur on either branch and arena indices can change.
   let choice = $derived(perConnection<string[] | null>(null));
@@ -101,7 +115,7 @@
   }
   function select(node: Occurrence) {
     reveal(node);
-    if (tab === "Checks") tab = "Details";
+    workspace.inspect();
   }
   /** Selects a hop and leaves the open tab as it is. */
   function reveal(node: Occurrence) {
@@ -112,212 +126,247 @@
     layers = value === graph.depth ? null : value;
     remember(trail[value - 1] ?? selected);
   }
+  // Pin the initial blocker too. Resolving it must not jump to the next one.
+  $effect(() => {
+    if (!choice) remember(selected);
+  });
+  export function renamed(before: string, after: string) {
+    if (choice) choice = choice.map((key) => (key === before ? after : key));
+  }
 </script>
 
-<div
-  bind:this={page}
-  bind:clientHeight={room}
-  class="breakdown @container flex flex-col flex-1 min-w-0 overflow-auto text-xs bg-(--surface)"
-  data-testid="connection-breakdown"
+<ConnectionWorkspace
+  bind:query
+  bind:this={workspace}
+  {projectId}
+  index={graph.index}
+  selected={root}
 >
-  <!-- With room for the diagram this is one line, as tall as the select that a
+  {#snippet right()}
+    <HopInspector
+      {projectId}
+      {graph}
+      {selected}
+      {select}
+      renamed={(rename) => follow?.(rename)}
+      {project}
+      onpreview={(node) => (preview = node)}
+      onopen={() => workspace.closeDrawer()}
+    />
+  {/snippet}
+
+  <div
+    bind:this={page}
+    bind:clientHeight={room}
+    class="breakdown @container flex flex-col flex-1 min-w-0 overflow-auto text-xs bg-(--surface)"
+    data-testid="connection-breakdown"
+  >
+    <!-- With room for the diagram this is one line, as tall as the select that a
        connection with a single layer does not have. The diagram then starts at
        the same height for all of them. -->
-  <header
-    class="flex flex-wrap @min-[600px]:flex-nowrap gap-x-5 gap-y-2 items-center border-b border-line px-5 py-3"
-  >
-    <div
-      class="flex flex-wrap gap-2 items-center min-w-0 @min-[600px]:shrink-0 @min-[600px]:max-w-3/4 @min-[600px]:min-h-7"
+    <header
+      class="flex flex-wrap @min-[600px]:flex-nowrap gap-x-5 gap-y-2 items-center border-b border-line px-5 py-3"
     >
-      <Icon icon={builtin("network")} class="size-4 text-muted" />
-      <h1 class="font-mono text-sm wrap-anywhere">
-        <span class="text-muted">{root.ref.scopePath} /</span>
-        <b>{root.ref.label}</b>
-      </h1>
-      {@render status(root)}
-    </div>
-    <div
-      class="flex items-center gap-2 min-w-0 font-mono text-muted wrap-anywhere"
-    >
-      {@render end(root.from, root.from_port)}
-      <Icon icon={builtin("arrow-right")} class="size-3.5 shrink-0" />
-      {@render end(root.to, root.to_port)}
-    </div>
-    <div class="flex items-center gap-2 shrink-0 ml-auto">
-      {#if graph.entries.length > 1}
-        <span class="hidden @min-[900px]:inline mr-1 text-muted tabular-nums">
-          {graph.entries.length} connections{shared
-            ? ` · ${String(shared)} shared`
-            : ""}
-        </span>
-      {/if}
-      <BreakdownLegend />
-      {#if graph.depth > 1}
-        <select
-          aria-label="Visible layers"
-          class="select select-sm w-auto shrink-0"
-          value={limit}
-          onchange={(e) => changeLimit(Number(e.currentTarget.value))}
-        >
-          {#each Array(graph.depth) as _, i (i)}
-            <option value={i + 1}>
-              {i + 1 === graph.depth
-                ? `All ${graph.depth} layers`
-                : i === 0
-                  ? "Root only"
-                  : `First ${i + 1} layers`}
-            </option>
-          {/each}
-        </select>
-      {/if}
-    </div>
-  </header>
-  <RealizationDiagram {graph} {selected} {limit} {select} />
-  <Splitter
-    testid="breakdown-splitter"
-    orientation="vertical"
-    panelName="details"
-    value={height}
-    min={MIN_HEIGHT}
-    max={Math.min(ceiling, MAX_HEIGHT)}
-    responsive={false}
-    hidden={!dock.expanded}
-    onresize={(dy) =>
-      (dock = panel.resize(dock, Math.min(height - dy, ceiling)))}
-  />
-  <!-- One line for what is selected and what to show of it. A phone has no room
-       for both, so there the tabs come first and the path below them. -->
-  <div
-    class="flex shrink-0 flex-wrap-reverse @min-[600px]:flex-nowrap items-center gap-x-4 border-b border-line px-5 {dock.expanded
-      ? ''
-      : 'border-t'}"
-  >
-    <div class="flex flex-1 basis-full items-center gap-3 min-w-0 h-9">
-      <nav
-        aria-label="Realization path"
-        bind:this={path}
-        class="flex items-center gap-2 overflow-x-auto min-w-0"
+      <div
+        class="flex flex-wrap gap-2 items-center min-w-0 @min-[600px]:shrink-0 @min-[600px]:max-w-3/4 @min-[600px]:min-h-7"
       >
-        {#each trail as item, i (item)}
-          {#if i}<span class="text-muted" aria-hidden="true">/</span>{/if}
-          <button
-            type="button"
-            class="font-mono whitespace-nowrap hover:underline {item ===
-            selected
-              ? 'font-bold'
-              : 'text-muted'}"
-            aria-current={item === selected ? "true" : undefined}
-            title={pathOf(item.entry)}
-            onclick={() => select(item)}
-          >
-            {item.entry.ref.label}
-          </button>
-        {/each}
-      </nav>
-      {@render status(selected.entry)}
-      {#if selected.warning}
-        <span
-          class="flex shrink-0 items-center gap-1 font-medium text-warning-ink"
-        >
-          <Icon icon={builtin("triangle-exclamation-point")} class="size-3.5" />
-          {selected.warning}
-        </span>
-      {/if}
-    </div>
-    <div class="flex shrink-0 items-center gap-4 w-full @min-[600px]:w-auto">
-      <!-- A tab also opens the details when they are hidden. -->
-      <TabBar
-        {tabs}
-        label="Connection information"
-        class="h-9 border-transparent [&>.tab]:h-full"
-        bind:active={
-          () => tab,
-          (chosen) => {
-            tab = chosen;
-            dock = panel.expand(dock);
-          }
-        }
-        count={(name) =>
-          name === "Checks" ? graph.checks.length || undefined : undefined}
-      />
-      <IconButton
-        icon={builtin(dock.expanded ? "chevron-down" : "chevron-up")}
-        label={dock.expanded ? "Hide details" : "Show details"}
-        size="md"
-        class="ml-auto"
-        aria-expanded={dock.expanded}
-        aria-controls={panelId}
-        onclick={() =>
-          (dock = dock.expanded ? panel.collapse(dock) : panel.expand(dock))}
-      />
-    </div>
-  </div>
-  <div
-    id={panelId}
-    bind:this={inspector}
-    class="shrink-0 overflow-auto"
-    style:height="{height}px"
-    style:display={dock.expanded ? "" : "none"}
-    data-testid="breakdown-details"
-  >
-    {#if graph.blockers.length}
-      <section
-        aria-label="Blocking connections"
-        class="flex flex-wrap items-center gap-x-3 gap-y-1 px-5 py-2 text-sm bg-(--warning-tint) text-warning-ink"
+        <Icon icon={builtin("network")} class="size-4 text-muted" />
+        <h1 class="font-mono text-sm wrap-anywhere">
+          <span class="text-muted">{root.ref.scopePath} /</span>
+          <b>{root.ref.label}</b>
+        </h1>
+        {@render status(root)}
+      </div>
+      <div
+        class="hidden @min-[780px]:flex items-center gap-2 min-w-0 font-mono text-muted wrap-anywhere"
       >
-        <Icon icon={builtin("triangle-exclamation-point")} class="size-4" />
-        <b>Blocked by</b>
-        {#each graph.blockers as node (node)}
-          <button
-            class="wrap-anywhere {node === selected ? 'font-bold' : 'link'}"
-            type="button"
-            aria-current={node === selected ? "true" : undefined}
-            onclick={() => {
-              select(node);
-              tab = "Details";
-            }}
-          >
-            <code class="inline-code">{pathOf(node.entry)}</code>
-          </button>
-        {/each}
-      </section>
-    {/if}
-    <div class="px-5 py-3 text-sm">
-      {#if tab === "Details"}
-        <HopDetails {graph} {selected} {select} {projectId} />
-      {:else if tab === "HCL"}
-        <div class="grid @min-[600px]:grid-cols-2 gap-6">
-          {@render excerpt("Connection", selected.entry.line)}
-          {#if protocol}{@render excerpt("Protocol", protocol.line)}{/if}
-        </div>
-      {:else}
-        {#if !graph.checks.length}
-          <EmptyHint>No warnings reported for these connections.</EmptyHint>
-        {:else}
-          <p class="mb-2 text-muted">
-            Compiler warnings for this breakdown at the current warning level.
-            Route and carrier warnings do not affect completeness.
-          </p>
+        {@render end(root.from, root.from_port)}
+        <Icon icon={builtin("arrow-right")} class="size-3.5 shrink-0" />
+        {@render end(root.to, root.to_port)}
+      </div>
+      <div class="flex items-center gap-2 shrink-0 ml-auto">
+        {#if graph.entries.length > 1}
+          <span class="hidden @min-[900px]:inline mr-1 text-muted tabular-nums">
+            {graph.entries.length} connections{shared
+              ? ` · ${String(shared)} shared`
+              : ""}
+          </span>
         {/if}
-        <!-- The list stays open, to go from one warning to the next. -->
-        <ul class="-mx-3">
-          {#each graph.checks as check (check)}
-            <DiagnosticRow
-              diagnostic={check}
-              location={{
-                label: `main.hcl:${String(check.line)}`,
-                href: codeHref(projectId, check.line),
-              }}
-              selected={check.node === selected}
-              onselect={() => reveal(check.node)}
-            />
+        <BreakdownLegend />
+        {#if graph.depth > 1}
+          <select
+            aria-label="Visible layers"
+            class="select select-sm w-auto shrink-0"
+            value={limit}
+            onchange={(e) => changeLimit(Number(e.currentTarget.value))}
+          >
+            {#each Array(graph.depth) as _, i (i)}
+              <option value={i + 1}>
+                {i + 1 === graph.depth
+                  ? `All ${graph.depth} layers`
+                  : i === 0
+                    ? "Root only"
+                    : `First ${i + 1} layers`}
+              </option>
+            {/each}
+          </select>
+        {/if}
+      </div>
+    </header>
+    <RealizationDiagram
+      preview={preview && graph.hops.get(preview.id) === preview
+        ? preview
+        : undefined}
+      {graph}
+      {selected}
+      {limit}
+      {select}
+    />
+    <Splitter
+      testid="breakdown-splitter"
+      orientation="vertical"
+      panelName="details"
+      value={height}
+      min={MIN_HEIGHT}
+      max={Math.min(ceiling, MAX_HEIGHT)}
+      responsive={false}
+      hidden={!dock.expanded}
+      onresize={(dy) =>
+        (dock = panel.resize(dock, Math.min(height - dy, ceiling)))}
+    />
+    <!-- One line for what is selected and what to show of it. A phone has no room
+       for both, so there the tabs come first and the path below them. -->
+    <div
+      class="flex shrink-0 flex-wrap-reverse @min-[600px]:flex-nowrap items-center gap-x-4 border-b border-line px-5 {dock.expanded
+        ? ''
+        : 'border-t'}"
+    >
+      <div class="flex flex-1 basis-full items-center gap-3 min-w-0 h-9">
+        <nav
+          aria-label="Realization path"
+          bind:this={path}
+          class="flex items-center gap-2 overflow-x-auto min-w-0"
+        >
+          {#each trail as item, i (item)}
+            {#if i}<span class="text-muted" aria-hidden="true">/</span>{/if}
+            <button
+              type="button"
+              class="font-mono whitespace-nowrap hover:underline {item ===
+              selected
+                ? 'font-bold'
+                : 'text-muted'}"
+              aria-current={item === selected ? "true" : undefined}
+              title={pathOf(item.entry)}
+              onclick={() => select(item)}
+            >
+              {item.entry.ref.label}
+            </button>
           {/each}
-        </ul>
+        </nav>
+        {@render status(selected.entry)}
+        {#if selected.warning}
+          <span
+            class="flex shrink-0 items-center gap-1 font-medium text-warning-ink"
+          >
+            <Icon
+              icon={builtin("triangle-exclamation-point")}
+              class="size-3.5"
+            />
+            {selected.warning}
+          </span>
+        {/if}
+      </div>
+      <div class="flex shrink-0 items-center gap-4 w-full @min-[600px]:w-auto">
+        <!-- A tab also opens the details when they are hidden. -->
+        <TabBar
+          {tabs}
+          label="Connection information"
+          class="h-9 border-transparent [&>.tab]:h-full"
+          bind:active={
+            () => tab,
+            (chosen) => {
+              tab = chosen;
+              dock = panel.expand(dock);
+            }
+          }
+          count={(name) =>
+            name === "Checks" ? graph.checks.length || undefined : undefined}
+        />
+        <IconButton
+          icon={builtin(dock.expanded ? "chevron-down" : "chevron-up")}
+          label={dock.expanded ? "Hide details" : "Show details"}
+          size="md"
+          class="ml-auto"
+          aria-expanded={dock.expanded}
+          aria-controls={panelId}
+          onclick={() =>
+            (dock = dock.expanded ? panel.collapse(dock) : panel.expand(dock))}
+        />
+      </div>
+    </div>
+    <div
+      id={panelId}
+      bind:this={inspector}
+      class="shrink-0 overflow-auto"
+      style:height="{height}px"
+      style:display={dock.expanded ? "" : "none"}
+      data-testid="breakdown-details"
+    >
+      {#if graph.blockers.length}
+        <section
+          aria-label="Blocking connections"
+          class="flex flex-wrap items-center gap-x-3 gap-y-1 px-5 py-2 text-sm bg-(--warning-tint) text-warning-ink"
+        >
+          <Icon icon={builtin("triangle-exclamation-point")} class="size-4" />
+          <b>Blocked by</b>
+          {#each graph.blockers as node (node)}
+            <button
+              class="wrap-anywhere {node === selected ? 'font-bold' : 'link'}"
+              type="button"
+              aria-current={node === selected ? "true" : undefined}
+              onclick={() => {
+                select(node);
+              }}
+            >
+              <code class="inline-code">{pathOf(node.entry)}</code>
+            </button>
+          {/each}
+        </section>
       {/if}
+      <div class="px-5 py-3 text-sm">
+        {#if tab === "HCL"}
+          <div class="grid @min-[600px]:grid-cols-2 gap-6">
+            {@render excerpt("Connection", selected.entry.line)}
+            {#if protocol}{@render excerpt("Protocol", protocol.line)}{/if}
+          </div>
+        {:else}
+          {#if !graph.checks.length}
+            <EmptyHint>No warnings reported for these connections.</EmptyHint>
+          {:else}
+            <p class="mb-2 text-muted">
+              Compiler warnings for this breakdown at the current warning level.
+              Route and carrier warnings do not affect completeness.
+            </p>
+          {/if}
+          <!-- The list stays open, to go from one warning to the next. -->
+          <ul class="-mx-3">
+            {#each graph.checks as check (check)}
+              <DiagnosticRow
+                diagnostic={check}
+                location={{
+                  label: `main.hcl:${String(check.line)}`,
+                  href: codeHref(projectId, check.line),
+                }}
+                selected={check.node === selected}
+                onselect={() => select(check.node)}
+              />
+            {/each}
+          </ul>
+        {/if}
+      </div>
     </div>
   </div>
-</div>
-
+</ConnectionWorkspace>
 {#snippet status({ complete }: Entry)}
   <span
     class="flex shrink-0 items-center gap-1 font-medium {complete
