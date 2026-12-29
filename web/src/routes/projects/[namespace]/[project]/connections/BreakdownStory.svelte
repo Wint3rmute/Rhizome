@@ -12,8 +12,11 @@
     model = "homelab",
     connection = "photos",
     edits = [],
+    source: own = undefined,
   }: {
     model?: "homelab" | "nested-route";
+    /** A model of the story's own, in place of `model`'s. */
+    source?: string;
     connection?: string;
     /** Text replaced in the model's source, to break its route. */
     edits?: [from: string, to: string][];
@@ -31,10 +34,13 @@
   // Compile after preview loads WASM. Keep the graph, including back
   // references, out of Storybook's serializable args.
   function example() {
-    const source = edits.reduce((text, [from, to]) => {
-      if (!text.includes(from)) throw new Error(`Nothing to edit: ${from}`);
-      return text.replace(from, to);
-    }, sourceOf(model));
+    const source = edits.reduce(
+      (text, [from, to]) => {
+        if (!text.includes(from)) throw new Error(`Nothing to edit: ${from}`);
+        return text.replace(from, to);
+      },
+      own ?? sourceOf(model),
+    );
     const result = compile_system([{ filename: "main.hcl", content: source }]);
     const compiled = result.model();
     if (!compiled) throw new Error(`Cannot compile ${model}`);

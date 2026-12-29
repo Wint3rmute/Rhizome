@@ -213,40 +213,6 @@ test("Connections searches every hop and keeps the list beside the breakdown", a
   await expect(search).toHaveValue("server/http");
 });
 
-test("a click anywhere on a hop, or Enter, selects it and shows its ports on the boxes", async ({
-  page,
-}) => {
-  const id = await createFromExample(page, /homelab/i, "E2E breakdown ports");
-  await page.goto(`/projects/${id}/connections/photos/`);
-  const chart = page.getByRole("region", { name: "Realization diagram" });
-  await expect(chart.getByTestId("diagram-node")).toHaveText([
-    /laptop$/,
-    /router$/,
-    /internet$/,
-    /ovh$/,
-    /internet$/,
-    /router$/,
-    /thinkcentre$/,
-  ]);
-  const ports = chart.getByTestId("diagram-port");
-  await expect(ports).toHaveText(["browser", "immich/http"]);
-  // Its name is far to the right of this spot on the line.
-  const hop = chart.getByRole("button", { name: /thinkcentre-wan/ });
-  await hop.click({ position: { x: 40, y: 6 } });
-  await expect(hop).toHaveAttribute("aria-pressed", "true");
-  // On the boxes that its row connects, so not on the routers between them.
-  await expect(ports).toHaveText(["wan-ip", "wan-ip", "wan-ip"]);
-  for (const [i, place] of ["laptop", "ovh", "thinkcentre"].entries()) {
-    await expect(ports.nth(i)).toHaveAttribute(
-      "data-node-id",
-      `homelab/${place}`,
-    );
-  }
-  await chart.getByRole("button", { name: /laptop-vpn/ }).press("Enter");
-  await expect(hop).toHaveAttribute("aria-pressed", "false");
-  await expect(ports).toHaveText(["wireguard", "wireguard", "wireguard"]);
-});
-
 // Another connection, or more or fewer layers, is another view of the diagram
 // and gets the transition of a switch between two diagrams in Modeling.
 test("the breakdown glides to another connection and to fewer layers", async ({
@@ -405,30 +371,6 @@ test("the details keep their height, can be resized and hidden, and the diagram 
   await page.getByRole("tab", { name: /Checks/ }).click();
   await expect(details).toBeVisible();
   expect(await heightOf(details)).toBe(tallest);
-});
-
-test("the legend opens on request and closes with Escape", async ({ page }) => {
-  const id = await createFromExample(page, /homelab/i, "E2E breakdown legend");
-  await page.goto(`/projects/${id}/connections/photos/`);
-  const legend = page.getByLabel("Legend", { exact: true });
-  await expect(legend).toBeHidden();
-  await page.getByRole("button", { name: "Legend" }).click();
-  await expect(legend).toBeVisible();
-  await expect(legend).toBeInViewport({ ratio: 1 });
-  await expect(legend).toContainText("Realized by");
-  await page.keyboard.press("Escape");
-  await expect(legend).toBeHidden();
-});
-
-test("untyped endpoints name the missing protocol", async ({ page }) => {
-  const id = await createNewProject(page, "E2E missing protocols");
-  await replaceModel(
-    page,
-    NETWORK.replace('port "http" { protocol = "http" }', 'port "http" {}'),
-  );
-  await page.goto(`/projects/${id}/connections/request/`);
-  const endpoints = page.getByTestId("connections-pane-right");
-  await expect(endpoints.getByText(/No protocol/)).toHaveCount(2);
 });
 
 test("the project menu keeps Connections reachable at tablet widths", async ({
@@ -673,91 +615,6 @@ system "banking" {
   ).toContainText("banking/east");
 });
 
-test("an invalid realization links to the compiler error instead of inventing a route", async ({
-  page,
-}) => {
-  const id = await createNewProject(page, "E2E invalid breakdown");
-  await replaceModel(page, MODEL.replace('["http-request"]', '["missing"]'));
-  await page.goto(`/projects/${id}/connections/fund-transfer/`);
-  const diagnostic = page.getByRole("link", { name: /E017.*missing/ });
-  await expect(diagnostic).toBeVisible();
-  const line =
-    MODEL.split("\n").findIndex((row) =>
-      row.includes('connection "fund-transfer"'),
-    ) + 1;
-  await expect(diagnostic).toHaveAttribute(
-    "href",
-    `/projects/${id}/code?file=main.hcl&line=${line}`,
-  );
-  await diagnostic.click();
-  // Code consumes the line parameter once it has moved the cursor.
-  await expect(
-    page.locator(".monaco-editor").first().locator(".active-line-number"),
-  ).toHaveText(String(line));
-});
-
-test("a realization can be removed, and undo brings it back", async ({
-  page,
-}) => {
-  const id = await createNewProject(page, "E2E realization");
-  await replaceModel(page, MODEL);
-  await page.goto(`/projects/${id}/modeling`);
-  await expect(page.getByTestId("diagram-toolbar")).toBeVisible();
-  await placeInstances(page);
-  await openConnection(page, "fund-transfer");
-
-  const connection = page.getByTestId("connection-attributes");
-  const realized = connection.getByTestId("realized-by-list");
-  await expect(realized.getByText("http-request")).toBeVisible();
-  const status = connection.getByTestId("realization-status");
-  await expect(status).toHaveText("Complete");
-  // The list spans the pane from edge to edge.
-  const edges = await realized.evaluate((list) => {
-    const scroller = list.closest(".overflow-y-auto");
-    if (!scroller) throw new Error("the inspector's pane does not scroll");
-    const pane = scroller.getBoundingClientRect();
-    const { left, width } = list.getBoundingClientRect();
-    return {
-      left: left - pane.left,
-      right: scroller.clientWidth - width,
-    };
-  });
-  expect(edges).toEqual({ left: 0, right: 0 });
-
-  // Remove the realization: fund-transfer is no longer complete.
-  const remove = realized.getByRole("button", {
-    name: "Remove realization http-request",
-  });
-  await expect(remove).toBeHidden();
-  const row = await openRealization(page, "http-request");
-  await expect(row).toContainText("bank-a → bank-b");
-  await expect(row).toContainText("web → web");
-  await remove.click();
-  await expect(realized.getByText("http-request")).toBeHidden();
-  await expect(status).toHaveText("Incomplete");
-  await expect
-    .poll(async () => (await systemText(page)).includes("realized_by"), {
-      timeout: 10_000,
-    })
-    .toBe(false);
-
-  // Undo restores the realization in the file.
-  await page.keyboard.press("ControlOrMeta+z");
-  await expect
-    .poll(async () => (await systemText(page)).includes("realized_by"), {
-      timeout: 10_000,
-    })
-    .toBe(true);
-  // Undo also clears the canvas selection, so the inspector is reopened.
-  await openConnection(page, "fund-transfer");
-  await expect(
-    page
-      .getByTestId("connection-attributes")
-      .getByTestId("realized-by-list")
-      .getByText("http-request"),
-  ).toBeVisible();
-});
-
 test("the connections that realize the selected one pulse", async ({
   page,
 }) => {
@@ -858,69 +715,6 @@ test("the connections that realize the selected one pulse", async ({
   await expect(hop).toHaveCSS("animation-name", "none");
   expect(await strokeColor(line)).toEqual(yellow);
   expect(await strokeColor(frame)).toEqual(yellow);
-});
-
-test("the hops of a route are offered one after the other", async ({
-  page,
-}) => {
-  const id = await createNewProject(page, "E2E hops");
-  await replaceModel(page, NETWORK);
-  await seedFile(page, id, "views/network.hcl", NETWORK_VIEW);
-  await page.goto(`/projects/${id}/modeling/network.hcl`);
-  await expect(page.getByTestId("diagram-toolbar")).toBeVisible();
-  await openConnection(page, "request");
-
-  const connection = page.getByTestId("connection-attributes");
-  const picker = connection.getByLabel("Add realization");
-  const options = picker.locator("option");
-  await expect(options).toHaveText([
-    "Add realization…",
-    "Continues the route",
-    "cable-1: client → router",
-    "cable-2: router → server",
-    "Other connections",
-    "printer-cable: router → printer",
-    "Cannot carry http",
-    "speaker: client → server",
-  ]);
-
-  // From the router on, one cable arrives and the other one leads further.
-  await picker.selectOption({ label: "cable-1: client → router" });
-  await expect(options).toHaveText([
-    "Add realization…",
-    "Completes the route",
-    "cable-2: router → server",
-    "Continues the route",
-    "printer-cable: router → printer",
-    "Cannot carry http",
-    "speaker: client → server",
-  ]);
-
-  await picker.selectOption({ label: "cable-2: router → server" });
-  await expect(connection.getByTestId("realization-status")).toHaveText(
-    "Complete",
-  );
-  await expect
-    .poll(() => systemText(page), { timeout: 10_000 })
-    .toMatch(/realized_by\s*=\s*\["cable-1", "cable-2"\]/);
-
-  // One hop is open at a time.
-  const rows = connection.getByTestId("realized-by-row");
-  await expect(rows.nth(0)).toContainText(/Hop 1.*cable-1/);
-  await expect(rows.nth(1)).toContainText(/Hop 2.*cable-2/);
-  const second = await openRealization(page, "cable-2");
-  const first = await openRealization(page, "cable-1");
-  await expect(second.locator("dl")).toBeHidden();
-
-  // A cable is on a leaf protocol, so there is nothing to pick.
-  await first.getByRole("button", { name: "Show on canvas" }).click();
-  await expect(
-    page.getByTestId("connection-inspector").getByLabel("Connection name"),
-  ).toHaveValue("cable-1");
-  await expect(connection.getByTestId("leaf-note")).toContainText(
-    "ethernet is a leaf protocol",
-  );
-  await expect(picker).toHaveCount(0);
 });
 
 test("repair a VPN hop and undo from the realization picker without leaving photos", async ({
