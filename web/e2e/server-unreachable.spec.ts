@@ -46,23 +46,19 @@ test("a server that is down at start-up is reported, then opened", async ({
   await expect(notice).toHaveCount(0);
 });
 
-for (const [path, loaded] of [
-  ["/projects", "projects-page"],
-  ["/projects/local/drone/code", "diagnostics-status-bar"],
-] as const) {
-  test(`${path} offers a retry when its data does not load`, async ({
-    page,
-  }) => {
-    const bringUp = await takeDown(page, "**/api/projects");
-    await page.goto(path);
-    const notice = page.getByTestId("load-failed");
-    await expect(notice).toBeVisible();
-    bringUp();
-    await notice.getByRole("button", { name: "Try again" }).click();
-    await expect(page.getByTestId(loaded)).toBeVisible();
-    await expect(notice).toHaveCount(0);
-  });
-}
+// The Projects page's retry is checked in `ProjectsPage.stories.ts`.
+test("a project offers a retry when its data does not load", async ({
+  page,
+}) => {
+  const bringUp = await takeDown(page, "**/api/projects");
+  await page.goto("/projects/local/drone/code");
+  const notice = page.getByTestId("load-failed");
+  await expect(notice).toBeVisible();
+  bringUp();
+  await notice.getByRole("button", { name: "Try again" }).click();
+  await expect(page.getByTestId("diagnostics-status-bar")).toBeVisible();
+  await expect(notice).toHaveCount(0);
+});
 
 test("closing asks first while an edit is not saved", async ({ page }) => {
   const asked: string[] = [];

@@ -48,3 +48,14 @@ export function storyProject(name: string, files: Record<string, string>) {
     },
   };
 }
+
+/** Makes the next read of the project list fail, as when the server is
+ * down; the returned function undoes it. */
+export function listFailsOnce(): () => void {
+  const list = spyOn(projectStore, "listProjects").mockRejectedValueOnce(
+    new Error("server down"),
+  );
+  return () => {
+    list.mockRestore();
+  };
+}
