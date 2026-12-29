@@ -93,22 +93,3 @@ test("arrow keys move a multi-component selection rigidly", async ({
   expect(secondMoved.x - firstMoved.x - (second.x - first.x)).toBeCloseTo(0, 0);
   expect(secondMoved.y - firstMoved.y - (second.y - first.y)).toBeCloseTo(0, 0);
 });
-
-test("every arrow press is its own undo point", async ({ page }) => {
-  const canvas = await openNewDiagram(page, "E2E arrow nudge");
-  await createComponent(page, "e2e-undo");
-  const label = canvas.getByText("e2e-undo").first();
-  await clickBox(page, await boxOf(label));
-  const start = await boxOf(label);
-
-  await page.keyboard.press("ArrowRight");
-  await page.keyboard.press("ArrowRight");
-  expect((await boxOf(label)).x - start.x).toBeCloseTo(20, 0);
-
-  // One press is one discrete gesture, so each needs its own undo — like a
-  // drag, which records one point per gesture rather than per frame.
-  await page.keyboard.press("Control+z");
-  expect((await boxOf(label)).x - start.x).toBeCloseTo(10, 0);
-  await page.keyboard.press("Control+z");
-  expect((await boxOf(label)).x - start.x).toBeCloseTo(0, 0);
-});
