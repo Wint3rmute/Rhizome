@@ -8,6 +8,7 @@
 
 ### Fix
 
+- **web**: stop showing the last project in the tab title after leaving it
 - **web**: offer to remove a definition's own port when deleting its delegation
 - **web**: show warnings in a connection's breakdown also when it isn't declared in main.hcl
 - **web**: preserve connection selection and panel preferences through edits
