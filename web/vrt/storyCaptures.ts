@@ -32,7 +32,6 @@ const scrollingBackdrop = '[data-testid="scrolling-background"]';
 const pages: Readonly<Partial<Record<string, Capture | false>>> = {
   "pages-code--default": false,
   // The whole workspace: the list beside the diagram, its legend and details.
-  "pages-connection-breakdown--hop-timeline": { themes: LIGHT },
   "pages-connection-breakdown--shared-uplinks": { themes: LIGHT },
   "pages-connection-breakdown--incomplete": { themes: BOTH },
   "pages-connection-breakdown--incomplete-on-phone": { themes: LIGHT },

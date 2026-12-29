@@ -53,27 +53,6 @@ const BLOCKED: [string, string][] = [
   ['realized_by  = ["thinkcentre-wan"]', ""],
 ];
 
-export const HopTimeline: Story = {
-  play: async ({ canvasElement }) => {
-    await diagramOf(canvasElement).findAllByTestId("diagram-node");
-    const canvas = within(canvasElement);
-    const diagram = diagramOf(canvasElement);
-    await userEvent.click(
-      diagram.getByRole("button", { name: /thinkcentre-wan/ }),
-    );
-    await canvas.findByText("Hop 3");
-    const rows = canvas.getAllByTestId("realized-by-row");
-    await expect(rows).toHaveLength(3);
-    await expect(rows[0]).toHaveTextContent(
-      /Hop 1.*ethernet.*thinkcentre.*router/,
-    );
-    await expect(rows[1]).toHaveTextContent(
-      /Hop 2.*home-uplink.*router.*internet/,
-    );
-    await expect(rows[2]).toHaveTextContent(/Hop 3.*ovh-uplink.*internet.*ovh/);
-  },
-};
-
 /** The return visit to a shared uplink is selected, which marks the first.
  * The boxes name the ports of the physical layer. */
 export const SharedUplinks: Story = {
@@ -94,10 +73,21 @@ export const SharedUplinks: Story = {
     await expect(uplinks).toHaveLength(2);
     const [first, second] = uplinks;
     if (!first || !second) throw new Error("Missing shared uplink");
+    const canvas = within(canvasElement);
+    const diagram = diagramOf(canvasElement);
     await userEvent.click(
-      diagramOf(canvasElement).getByRole("button", { name: /thinkcentre-wan/ }),
+      diagram.getByRole("button", { name: /thinkcentre-wan/ }),
     );
-    const rows = within(canvasElement).getAllByTestId("realized-by-row");
+    await canvas.findByText("Hop 3");
+    const rows = canvas.getAllByTestId("realized-by-row");
+    await expect(rows).toHaveLength(3);
+    await expect(rows[0]).toHaveTextContent(
+      /Hop 1.*ethernet.*thinkcentre.*router/,
+    );
+    await expect(rows[1]).toHaveTextContent(
+      /Hop 2.*home-uplink.*router.*internet/,
+    );
+    await expect(rows[2]).toHaveTextContent(/Hop 3.*ovh-uplink.*internet.*ovh/);
     const hop = rows[1];
     if (!hop) throw new Error("Missing second hop");
     await userEvent.click(
@@ -146,6 +136,11 @@ export const SharedUplinks: Story = {
     await expect(list.getByRole("link", { current: "page" })).toHaveTextContent(
       "photos",
     );
+    // Leave the three-hop route visible in the workspace capture.
+    await userEvent.click(
+      diagram.getByRole("button", { name: /thinkcentre-wan/ }),
+    );
+    await canvas.findByText("Hop 3");
   },
 };
 
