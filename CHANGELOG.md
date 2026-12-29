@@ -8,6 +8,8 @@
 
 ### Fix
 
+- **web**: offer to remove a definition's own port when deleting its delegation
+- **web**: show warnings in a connection's breakdown also when it isn't declared in main.hcl
 - **web**: preserve connection selection and panel preferences through edits
 - **web**: handle pending scroll events when leaving Connections
 - **web**: point the New Connection dialog's arrow the way the canvas will draw it
