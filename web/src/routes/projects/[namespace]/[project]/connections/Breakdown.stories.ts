@@ -435,12 +435,10 @@ export const MissingProtocol: Story = {
   },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
-    const heading = await canvas.findByRole("heading", {
-      name: "Declared endpoints",
-    });
-    const section = heading.closest("section");
-    if (!section) throw new Error("the endpoints are not a section");
-    await expect(within(section).getAllByText(/No protocol/)).toHaveLength(2);
+    const endpoints = await canvas.findByTestId("connections-pane-right");
+    await waitFor(() =>
+      expect(within(endpoints).getAllByText(/No protocol/)).toHaveLength(2),
+    );
   },
 };
 
