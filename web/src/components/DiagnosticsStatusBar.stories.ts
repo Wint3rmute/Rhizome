@@ -3,7 +3,12 @@ import type { DiagnosticJS } from "rhizome";
 import type { ResolvedPathname } from "$app/types";
 import { expect, userEvent, waitFor, within } from "storybook/test";
 import DiagnosticsStatusBar from "./DiagnosticsStatusBar.svelte";
-import { forgetDiagnosticsLayout } from "./modular_ui/diagnosticsLayout";
+import {
+  DIAGNOSTICS_LAYOUT_KEY,
+  forgetDiagnosticsLayout,
+} from "./modular_ui/diagnosticsLayout";
+import { requestDiagnosticsPanelToggle } from "../commands/diagnosticsPanelRequest.svelte";
+import { storedOnlyHere } from "../storyStorage";
 import { projectLock } from "../collab/projectLock.svelte";
 import { netActivity } from "../netActivity";
 
@@ -572,5 +577,114 @@ export const LockedByMe: Story = {
     } finally {
       projectLock.stop();
     }
+  },
+};
+
+/** Puts the bar at the bottom of a full-height page, as on a project page. */
+function atTheBottom(canvasElement: HTMLElement): void {
+  canvasElement.style.display = "flex";
+  canvasElement.style.flexDirection = "column";
+  canvasElement.style.justifyContent = "flex-end";
+  canvasElement.style.height = "100vh";
+  const page = document.createElement("div");
+  page.style.flex = "1";
+  canvasElement.prepend(page);
+}
+
+/** Drags the panel's top edge to `y`, in steps, as a mouse would. */
+async function dragEdgeTo(slider: HTMLElement, y: number): Promise<void> {
+  const box = slider.getBoundingClientRect();
+  const x = box.left + box.width / 2;
+  const from = box.top + box.height / 2;
+  await userEvent.pointer([
+    {
+      keys: "[MouseLeft>]",
+      target: slider,
+      coords: { clientX: x, clientY: from },
+    },
+    ...[1, 2, 3, 4, 5].map((step) => ({
+      target: slider,
+      coords: { clientX: x, clientY: from + ((y - from) * step) / 5 },
+    })),
+    {
+      keys: "[/MouseLeft]",
+      target: slider,
+      coords: { clientX: x, clientY: y },
+    },
+  ]);
+}
+
+/** The panel's top edge is dragged and moved by keys, between a few rows
+ * and 70% of the window, and the open panel and its height are kept for the
+ * next visit. The palette's toggle opens and closes it, and the bar stays. */
+export const ResizesAndRemembers: Story = {
+  tags: ["no-vrt"],
+  beforeEach: () =>
+    storedOnlyHere(
+      DIAGNOSTICS_LAYOUT_KEY,
+      JSON.stringify({ height: 256, expanded: false }),
+    ),
+  play: async ({ canvasElement }) => {
+    atTheBottom(canvasElement);
+    const canvas = within(canvasElement);
+    const bar = within(canvas.getByTestId("diagnostics-status-bar"));
+    const height = () =>
+      canvas.getByTestId("diagnostics-panel").getBoundingClientRect().height;
+    const stored = () =>
+      JSON.parse(localStorage.getItem(DIAGNOSTICS_LAYOUT_KEY) ?? "{}") as {
+        height?: number;
+        expanded?: boolean;
+      };
+
+    requestDiagnosticsPanelToggle();
+    await expect(await canvas.findByTestId("diagnostics-panel")).toBeVisible();
+    await waitFor(() => expect(stored().expanded).toBe(true));
+    const slider = bar.getByRole("slider", {
+      name: "Resize diagnostics panel",
+    });
+
+    const before = height();
+    await dragEdgeTo(slider, slider.getBoundingClientRect().top - 100);
+    await expect(height()).toBeGreaterThan(before + 80);
+    await dragEdgeTo(slider, window.innerHeight + 500);
+    await expect(height()).toBeCloseTo(96, -1);
+    await dragEdgeTo(slider, 0);
+    await expect(Math.abs(height() - window.innerHeight * 0.7)).toBeLessThan(2);
+
+    const top = height();
+    slider.focus();
+    await userEvent.keyboard("{ArrowDown}");
+    await expect(height()).toBeLessThan(top);
+    const lowered = height();
+    await userEvent.keyboard("{ArrowUp}");
+    await expect(height()).toBeGreaterThan(lowered);
+    await waitFor(() => expect(stored().height).toBeCloseTo(height(), -1));
+
+    requestDiagnosticsPanelToggle();
+    await waitFor(() =>
+      expect(canvas.queryByTestId("diagnostics-panel")).toBeNull(),
+    );
+    await expect(canvas.getByTestId("diagnostics-status-bar")).toBeVisible();
+    await waitFor(() => expect(stored().expanded).toBe(false));
+  },
+};
+
+/** A visit after the panel was left open opens it again. */
+export const OpensAsItWasLeft: Story = {
+  tags: ["no-vrt"],
+  beforeEach: () =>
+    storedOnlyHere(
+      DIAGNOSTICS_LAYOUT_KEY,
+      JSON.stringify({ height: 300, expanded: true }),
+    ),
+  play: async ({ canvasElement }) => {
+    atTheBottom(canvasElement);
+    const canvas = within(canvasElement);
+    const panel = await canvas.findByTestId("diagnostics-panel");
+    await expect(panel).toBeVisible();
+    await expect(panel.getBoundingClientRect().height).toBeCloseTo(300, 0);
+    await expect(
+      canvas.getByRole("button", { name: "Collapse diagnostics" }),
+    ).toHaveAttribute("aria-expanded", "true");
   },
 };
