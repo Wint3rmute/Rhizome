@@ -43,7 +43,7 @@ async function open(canvasElement: HTMLElement) {
   const viewRow = (path: string) => {
     const button = within(page.getByTestId("modeling-pane-left")).getByRole(
       "button",
-      { name: path, exact: true },
+      { name: path },
     );
     const row = button.closest("li > div");
     if (!(row instanceof HTMLElement)) throw new Error(`no row for ${path}`);
@@ -149,14 +149,12 @@ export const DeletesListTheSteps: Story = {
       expect(
         within(page.getByTestId("modeling-pane-left")).queryByRole("button", {
           name: "power-paths.hcl",
-          exact: true,
         }),
       ).toBeNull(),
     );
     await expect(
       within(page.getByTestId("modeling-pane-left")).getByRole("button", {
         name: "mission.hcl",
-        exact: true,
       }),
     ).toHaveAttribute("aria-current", "true");
     await expect(canvasTexts(canvasElement)).toContain("drone-control");

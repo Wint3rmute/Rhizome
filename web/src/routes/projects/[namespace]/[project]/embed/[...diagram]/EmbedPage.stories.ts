@@ -1,5 +1,6 @@
 import type { Meta, StoryObj } from "@storybook/svelte";
 import { expect, fn, userEvent, waitFor, within } from "storybook/test";
+import { projectParams } from "../../../../../../vfs/projectId";
 import { storyProject } from "../../../../../../storyProject";
 import { toastState } from "../../../../../../ToastState.svelte";
 import EmbedPage from "./+page.svelte";
@@ -114,8 +115,12 @@ type Story = StoryObj<typeof meta>;
  * one without stays and says so. */
 export const LinkedViews: Story = {
   args: {
-    projectId: linked.id,
-    data: { projectId: linked.id, diagramParam: "main.hcl" },
+    params: { ...projectParams(linked.id), diagram: "main.hcl" },
+    data: {
+      projectId: linked.id,
+      diagramParam: "main.hcl",
+      serverReachable: true,
+    },
   },
   loaders: [
     () => {
@@ -154,8 +159,12 @@ export const LinkedViews: Story = {
 /** A connection to a part inside a box is drawn to that box. */
 export const ProjectedConnection: Story = {
   args: {
-    projectId: projected.id,
-    data: { projectId: projected.id, diagramParam: "main" },
+    params: { ...projectParams(projected.id), diagram: "main" },
+    data: {
+      projectId: projected.id,
+      diagramParam: "main",
+      serverReachable: true,
+    },
   },
   loaders: [() => projected.seed()],
   play: async ({ canvasElement }) => {

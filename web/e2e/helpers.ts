@@ -266,14 +266,6 @@ export async function seedFile(
   });
 }
 
-export function viewFile(files: Record<string, string>): string {
-  const entry = Object.entries(files).find(([path]) =>
-    path.startsWith("views/"),
-  );
-  if (!entry) throw new Error(`no views file, have: ${Object.keys(files)}`);
-  return entry[1]!;
-}
-
 /** Replaces the content of the project's top-level model file before the page loads. */
 export async function replaceModel(page: Page, content: string): Promise<void> {
   await editProjectFiles(page, null, (files) => {

@@ -11,9 +11,10 @@ await init();
 // projects layout provides in the app. Stories mount those components
 // directly, so wrap every story that names a project in the same provider —
 // then a story renders through exactly the code path the app uses. Stories
-// without a `projectId` arg render unwrapped.
+// without a `projectId` arg render unwrapped. A route page names it in its
+// `data` prop instead.
 function withProjectModel(story, context) {
-  const projectId = context.args?.projectId;
+  const projectId = context.args?.projectId ?? context.args?.data?.projectId;
   if (typeof projectId !== "string") return story();
   return { Component: ProjectModelProvider, props: { projectId } };
 }

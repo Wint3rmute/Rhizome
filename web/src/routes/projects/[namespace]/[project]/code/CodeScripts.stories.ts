@@ -120,9 +120,7 @@ const output = (canvasElement: HTMLElement) =>
   within(within(canvasElement).getByRole("region", { name: "Script output" }));
 
 const run = (canvasElement: HTMLElement) =>
-  userEvent.click(
-    within(canvasElement).getByRole("button", { name: "Run", exact: true }),
-  );
+  userEvent.click(within(canvasElement).getByRole("button", { name: "Run" }));
 
 /** A margin icon puts the cursor on its line. */
 export const GlyphLeadsToItsLine: Story = {
@@ -195,7 +193,7 @@ export const GeneratedFiles: Story = {
     await userEvent.click(
       within(file).getByRole("button", { name: "Download" }),
     );
-    const link = clicks.mock.contexts.at(-1);
+    const link = clicks.mock.contexts.at(-1) as HTMLAnchorElement | undefined;
     clicks.mockRestore();
     await expect(link?.download).toBe("interfaces.md");
   },
@@ -261,7 +259,7 @@ export const SharedCode: Story = {
     const canvas = within(canvasElement);
     const { textarea } = await editorIn(canvasElement, /export function csv/);
     await expect(
-      canvas.queryByRole("button", { name: "Run", exact: true }),
+      canvas.queryByRole("button", { name: "Run" }),
     ).not.toBeInTheDocument();
     const user = userEvent.setup();
     await user.click(textarea);
