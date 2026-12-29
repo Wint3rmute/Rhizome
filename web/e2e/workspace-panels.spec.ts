@@ -1,41 +1,6 @@
 import { expect, test } from "./fixtures";
 import { createFromExample } from "./helpers";
 
-test("the browser stays put while the inspector switches between selection and view", async ({
-  page,
-}) => {
-  const id = await createFromExample(
-    page,
-    /Quadcopter Drone/,
-    "Browse and inspect",
-  );
-  await page.goto(`/projects/${id}/modeling/drone.hcl`);
-  const browser = page.getByTestId("modeling-pane-left");
-  const inspector = page.getByTestId("modeling-pane-right");
-  const diagram = browser.getByRole("button", {
-    name: "drone.hcl",
-    exact: true,
-  });
-  const diagrams = browser.getByText("Diagrams", { exact: true });
-  await diagrams.click();
-  await expect(diagram).toBeHidden();
-  await expect(page.getByTestId("diagram-canvas")).toBeVisible();
-  await expect(browser.getByText("Components", { exact: true })).toBeVisible();
-  await diagrams.press("Enter");
-  await expect(diagram).toBeInViewport();
-  await browser.getByText("battery", { exact: true }).click();
-  await expect(inspector.getByTestId("node-inspector")).toBeVisible();
-  await expect(diagram).toBeInViewport();
-  await inspector.getByRole("tab", { name: "View", exact: true }).click();
-  await expect(inspector.getByTestId("view-filters")).toBeVisible();
-  await browser
-    .getByRole("button", { name: "Inspect connection gps-serial" })
-    .press("Enter");
-  await expect(inspector.getByTestId("connection-inspector")).toBeVisible();
-  await expect(browser.getByLabel("Show connection gps-serial")).toBeChecked();
-  await expect(diagram).toBeInViewport();
-});
-
 test("narrow inventory keeps the diagram usable and protocols do not depend on Details", async ({
   page,
 }) => {

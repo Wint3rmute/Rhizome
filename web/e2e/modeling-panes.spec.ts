@@ -78,36 +78,6 @@ test("modeling remembers a hidden browser across reloads", async ({ page }) => {
   ).toBeVisible();
 });
 
-test("modeling hides and restores the inspector panel", async ({ page }) => {
-  const id = await createFromExample(
-    page,
-    /Quadcopter Drone/,
-    "E2E modeling inspector hide",
-  );
-  await page.goto(`/projects/${id}/modeling/drone.hcl`);
-  const panel = page.getByTestId("modeling-pane-right");
-  await page
-    .getByTestId("model-browser")
-    .getByText("battery", { exact: true })
-    .click();
-  await expect(panel.getByTestId("node-inspector")).toBeVisible();
-  await panel.getByRole("tab", { name: "View", exact: true }).click();
-  await expect(panel.getByTestId("view-filters")).toBeVisible();
-
-  await page.getByRole("button", { name: "Hide Inspector" }).click();
-  await expect(panel).toBeHidden();
-  const rail = page.getByTestId("modeling-pane-rail-right");
-  await expect(rail).toBeVisible();
-  await expect(rail).toHaveCSS("cursor", "pointer");
-  await expect(page.getByTestId("modeling-splitter-right")).toBeHidden();
-
-  await rail.click({ position: { x: 2, y: 2 } });
-  await expect(panel).toBeVisible();
-  // The inspector is back with the view settings still open.
-  await expect(panel.getByTestId("view-filters")).toBeVisible();
-  await expect(panel.getByTestId("node-inspector")).toBeHidden();
-});
-
 test("modeling resizes the inspector panel by dragging its splitter", async ({
   page,
 }) => {

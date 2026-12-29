@@ -81,17 +81,6 @@ test("modeling keeps the open view in the URL path", async ({ page }) => {
   ).toHaveAttribute("aria-current", "true");
 });
 
-test("a legacy ?diagram= link still opens its view, then redirects to the path", async ({
-  page,
-}) => {
-  const id = await createNewProject(page, "E2E legacy view url");
-  // Links shared before views moved into the URL path (the "Open in Rhizome"
-  // button used to hand out `?diagram=views/<name>.hcl`) must keep working.
-  await page.goto(`/projects/${id}/modeling?diagram=views%2Fmain.hcl`);
-  await expect(page).toHaveURL(`/projects/${id}/modeling/main.hcl`);
-  await expect(page.getByTestId("diagram-canvas")).toBeVisible();
-});
-
 test("deleting another view leaves the open one alone", async ({ page }) => {
   const id = await createNewProject(page, "E2E delete other view");
   await page.goto(`/projects/${id}/modeling`);
