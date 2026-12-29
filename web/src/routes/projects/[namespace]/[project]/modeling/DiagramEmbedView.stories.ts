@@ -141,3 +141,33 @@ export const PansAndZooms: Story = {
     await waitFor(() => expect(zoom.textContent).toBe(fitted));
   },
 };
+
+// A link in a note of a read-only diagram opens in a new tab on a plain
+// click: the page leaves it to the browser.
+export const NoteLinkOpensInANewTab: Story = {
+  tags: ["no-vrt"],
+  args: {
+    scene: buildReadOnlyScene(
+      sceneOf({
+        ...sample,
+        notes: [
+          {
+            text: "Tracked in [issue #42](https://example.com/issues/42)",
+            x: 40,
+            y: 260,
+          },
+        ],
+      }),
+    ),
+    projectId: "local/demo-project",
+    diagramPath: "overview.hcl",
+  },
+  play: async ({ canvasElement }) => {
+    const link = await within(canvasElement).findByTestId("annotation-link");
+    await expect(link).toHaveAttribute("href", "https://example.com/issues/42");
+    await expect(link).toHaveAttribute("target", "_blank");
+    await expect(link).toHaveAttribute("rel", "external noopener noreferrer");
+    // No Ctrl or Cmd needed, as in Modeling.
+    await expect(link.querySelector("title")).toBeNull();
+  },
+};
