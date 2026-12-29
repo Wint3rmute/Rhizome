@@ -1,6 +1,6 @@
 // The views that have a picture to show: the Overview gallery reads it.
 import type { Dirent, ProjectFs } from "../../../../../vfs/fs";
-import { readDiagramLayoutFile, VIEW_LAYOUT_DIR } from "./persistence";
+import { readView, VIEW_LAYOUT_DIR } from "./persistence";
 
 /**
  * The `views/*.hcl` files with at least one placed node, in directory order.
@@ -20,15 +20,11 @@ export async function listRenderableViews(fs: ProjectFs): Promise<Dirent[]> {
   const files = entries.filter(
     (entry) => entry.isFile() && entry.name.endsWith(".hcl"),
   );
-  const layouts = await Promise.all(
+  const views = await Promise.all(
     files.map((file) =>
       // A view that doesn't parse has no picture. The diagnostics report it.
-      readDiagramLayoutFile(fs, `${VIEW_LAYOUT_DIR}/${file.path}`).catch(
-        () => null,
-      ),
+      readView(fs, `${VIEW_LAYOUT_DIR}/${file.path}`).catch(() => null),
     ),
   );
-  return files.filter(
-    (_, i) => Object.keys(layouts[i]?.checked ?? {}).length > 0,
-  );
+  return files.filter((_, i) => (views[i]?.nodes ?? []).length > 0);
 }

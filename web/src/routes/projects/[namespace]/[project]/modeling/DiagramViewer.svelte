@@ -11,13 +11,7 @@
   import { view_scene } from "../../../../../rhizome_wasm_wrapper";
   import { ComponentDocs, type HoverDoc } from "./componentDocs.svelte";
   import { findComponentDiagram, linkedComponentIndexes } from "./navigation";
-  import {
-    type DiagramLayout,
-    emptyDiagramLayout,
-    layoutToView,
-    readDiagramLayoutFile,
-    VIEW_LAYOUT_DIR,
-  } from "./persistence";
+  import { oneView, readView, VIEW_LAYOUT_DIR } from "./persistence";
   import {
     buildReadOnlyScene,
     type DiagramNode,
@@ -88,7 +82,7 @@
   const projectModel = getProjectModel();
 
   const componentDocs = new ComponentDocs();
-  let layout = $state<DiagramLayout>(emptyDiagramLayout());
+  let view = $state(oneView([]));
   let layoutLoaded = $state(false);
   let layoutMissing = $state(false);
   // The diagram `layout` was read from. It lags `diagramPath` while the next
@@ -129,7 +123,7 @@
     const id = projectId;
     const path = diagramPath;
     if (!id || !path) {
-      layout = emptyDiagramLayout();
+      view = oneView([]);
       layoutPath = null;
       layoutMissing = false;
       layoutLoaded = true;
@@ -140,23 +134,23 @@
     let cancelled = false;
     const fs = openProjectFs(projectStore, id);
     const fullPath = `${VIEW_LAYOUT_DIR}/${path}`;
-    // Probe first: readDiagramLayoutFile turns a missing file into an empty
-    // layout, and Inventory must tell "no file yet" from "file, nothing placed".
+    // Probe first: readView turns a missing file into an empty view, and
+    // Inventory must tell "no file yet" from "file, nothing placed".
     fs.readFile(fullPath)
       .then(() =>
         // A file that doesn't parse shows nothing, but it is there.
-        readDiagramLayoutFile(fs, fullPath).catch(() => emptyDiagramLayout()),
+        readView(fs, fullPath).catch(() => oneView([])),
       )
       .then((loaded) => {
         if (cancelled) return;
-        layout = loaded;
+        view = loaded;
         layoutPath = path;
         layoutMissing = false;
         layoutLoaded = true;
       })
       .catch(() => {
         if (cancelled) return;
-        layout = emptyDiagramLayout();
+        view = oneView([]);
         layoutPath = path;
         layoutMissing = true;
         layoutLoaded = true;
@@ -207,7 +201,7 @@
 
   let desiredScene = $derived(
     buildReadOnlyScene(
-      view_scene(projectModel.model, layoutToView(layout)),
+      view_scene(projectModel.model, view),
       (node) => onOpenDiagram !== undefined && !linked.has(node.index),
     ),
   );
