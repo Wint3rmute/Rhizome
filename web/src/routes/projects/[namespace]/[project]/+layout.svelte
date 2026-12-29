@@ -22,10 +22,6 @@
   import { toastState } from "../../../../ToastState.svelte";
   import ProjectTour from "../../../../tour/ProjectTour.svelte";
   import ProjectPalette from "../../../../commands/ProjectPalette.svelte";
-  import {
-    formatPageTitle,
-    pageLabelForPath,
-  } from "../../../../commands/pageTitle";
   import type { LayoutProps } from "./$types";
   import type { ResolvedPathname } from "$app/types";
   import { hasAccounts } from "../../../../account/accountState.svelte";
@@ -212,17 +208,7 @@
     shareTokenFromHash(page.url.hash) !== null;
 
   let project = $derived(getCurrentProject());
-
-  // Browser tab: "Rhizome: <project> - <page>", reactive to navigation and
-  // renames. Falls back to the static <title> in app.html off project pages.
-  let tabTitle = $derived(
-    formatPageTitle(project?.name ?? null, pageLabelForPath(page.url.pathname)),
-  );
 </script>
-
-<svelte:head>
-  <title>{tabTitle}</title>
-</svelte:head>
 
 {#if failed}
   <LoadFailed

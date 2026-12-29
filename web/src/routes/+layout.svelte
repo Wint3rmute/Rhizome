@@ -13,6 +13,7 @@
   import ToastContainer from "../components/ToastContainer.svelte";
   import DialogHost from "../components/DialogHost.svelte";
   import ServerUnreachable from "../components/ServerUnreachable.svelte";
+  import { formatPageTitle, pageLabelForPath } from "../commands/pageTitle";
   import type { LayoutProps } from "./$types";
 
   let { data, children }: LayoutProps = $props();
@@ -40,7 +41,22 @@
       document.getElementById("sidebar-toggle")?.focus();
     }
   }
+  // Every page's tab title is set here, in the layout they all share. Svelte
+  // leaves the title as the last page set it, so a title set by the project
+  // layout stayed in the tab after going home.
+  let tabTitle = $derived(
+    page.route.id === "/settings"
+      ? "Rhizome: Application Settings"
+      : formatPageTitle(
+          getCurrentProject()?.name ?? null,
+          pageLabelForPath(page.url.pathname),
+        ),
+  );
 </script>
+
+<svelte:head>
+  <title>{tabTitle}</title>
+</svelte:head>
 
 <svelte:window onkeydown={dismissDrawer} onbeforeunload={keepEdits} />
 
