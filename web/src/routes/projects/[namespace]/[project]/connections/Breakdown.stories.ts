@@ -307,3 +307,179 @@ export const RouteWarnings: Story = {
     (document.activeElement as HTMLElement | null)?.blur();
   },
 };
+
+// A request reaches the server over cables through a router. A printer hangs on
+// the same router, and a protocol of its own links the client and the server.
+const NETWORK = `protocol "http" {}
+protocol "audio" { leaf = true }
+protocol "ethernet" {
+  leaf         = true
+  encapsulates = ["http"]
+}
+component "box" {
+  leaf = true
+  port "http" { protocol = "http" }
+  port "eth" { protocol = "ethernet" }
+  port "jack" { protocol = "audio" }
+}
+system "network" {
+  instance "client" { source = "box" }
+  instance "router" { source = "box" }
+  instance "server" { source = "box" }
+  instance "printer" { source = "box" }
+  connection "cable-1" {
+    from = "client/eth"
+    to   = "router/eth"
+  }
+  connection "cable-2" {
+    from = "router/eth"
+    to   = "server/eth"
+  }
+  connection "printer-cable" {
+    from = "router/eth"
+    to   = "printer/eth"
+  }
+  connection "speaker" {
+    from = "client/jack"
+    to   = "server/jack"
+  }
+  connection "request" {
+    from = "client/http"
+    to   = "server/http"
+  }
+}
+`;
+
+/** A click anywhere on a hop's line selects it, and so does Enter. The boxes
+ * show the ports of the selected hop's own row. */
+export const SelectsAHop: Story = {
+  tags: ["no-vrt"],
+  play: async ({ canvasElement }) => {
+    const diagram = diagramOf(canvasElement);
+    await diagram.findAllByTestId("diagram-node");
+    const ports = () =>
+      diagram.getAllByTestId("diagram-port").map((port) => ({
+        name: port.textContent.trim(),
+        box: port.dataset.nodeId,
+      }));
+    await expect(boxes(canvasElement).map(([name]) => name)).toEqual([
+      "laptop",
+      "router",
+      "internet",
+      "ovh",
+      "internet",
+      "router",
+      "thinkcentre",
+    ]);
+    await expect(ports().map(({ name }) => name)).toEqual([
+      "browser",
+      "immich/http",
+    ]);
+    // Its name is far to the right of this spot on the line.
+    const hop = diagram.getByRole("button", { name: /thinkcentre-wan/ });
+    const { left, top } = hop.getBoundingClientRect();
+    const spot = document.elementFromPoint(left + 40, top + 6);
+    if (!spot || !hop.contains(spot)) throw new Error("the line is not hit");
+    await userEvent.click(spot);
+    await expect(hop).toHaveAttribute("aria-pressed", "true");
+    // On the boxes that its row connects, so not on the routers between them.
+    await waitFor(() =>
+      expect(ports()).toEqual(
+        ["laptop", "ovh", "thinkcentre"].map((box) => ({
+          name: "wan-ip",
+          box: `homelab/${box}`,
+        })),
+      ),
+    );
+    diagram.getByRole("button", { name: /laptop-vpn/ }).focus();
+    await userEvent.keyboard("{Enter}");
+    await expect(hop).toHaveAttribute("aria-pressed", "false");
+    await waitFor(() =>
+      expect(ports().map(({ name }) => name)).toEqual([
+        "wireguard",
+        "wireguard",
+        "wireguard",
+      ]),
+    );
+  },
+};
+
+export const LegendOnRequest: Story = {
+  tags: ["no-vrt"],
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    const legend = () => canvas.getByLabelText("Legend", { exact: true });
+    await expect(legend()).not.toBeVisible();
+    await userEvent.click(canvas.getByRole("button", { name: "Legend" }));
+    await expect(legend()).toBeVisible();
+    const { left, top, right, bottom } = legend().getBoundingClientRect();
+    await expect(left >= 0 && top >= 0).toBe(true);
+    await expect(right <= window.innerWidth).toBe(true);
+    await expect(bottom <= window.innerHeight).toBe(true);
+    await expect(legend()).toHaveTextContent("Realized by");
+    // The browser closes an automatic popover on Escape, which events made up
+    // by a story don't reach.
+    await expect(legend()).toHaveAttribute("popover", "auto");
+  },
+};
+
+/** Ports without a protocol say so. */
+export const MissingProtocol: Story = {
+  tags: ["no-vrt"],
+  args: {
+    source: NETWORK.replace(
+      'port "http" { protocol = "http" }',
+      'port "http" {}',
+    ),
+    connection: "request",
+  },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    const heading = await canvas.findByRole("heading", {
+      name: "Declared endpoints",
+    });
+    const section = heading.closest("section");
+    if (!section) throw new Error("the endpoints are not a section");
+    await expect(within(section).getAllByText(/No protocol/)).toHaveLength(2);
+  },
+};
+
+/** A direct link through a printer cable, a cable and a speaker: every hop
+ * that blocks it is listed, and its warnings stay open while going through. */
+export const Blockers: Story = {
+  tags: ["no-vrt"],
+  args: {
+    source: NETWORK.replace(
+      "leaf         = true",
+      "leaf         = false",
+    ).replace(
+      'to   = "server/http"',
+      'to   = "server/http"\n    realized_by = ["printer-cable", "cable-1", "speaker"]',
+    ),
+    connection: "request",
+  },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    const blockers = within(
+      await canvas.findByRole("region", { name: "Blocking connections" }),
+    );
+    await expect(blockers.getAllByRole("button")).toHaveLength(2);
+    await userEvent.click(blockers.getByRole("button", { name: "cable-1" }));
+    await expect(
+      canvas.getByTestId("connections-pane-right"),
+    ).toHaveTextContent(
+      "ethernet is not a leaf and this connection has no realizing hops.",
+    );
+    const checks = canvas.getByRole("tab", { name: /Checks/ });
+    await userEvent.click(checks);
+    for (const code of ["W019", "W020", "W021"])
+      await expect(canvas.getAllByText(code, { exact: true })[0]).toBeVisible();
+    const speaker = within(
+      canvas.getByTestId("breakdown-details"),
+    ).getAllByRole("button", { name: /speaker/ })[0];
+    if (!speaker) throw new Error("no warning about the speaker");
+    await userEvent.click(speaker);
+    await expect(speaker).toHaveAttribute("aria-pressed", "true");
+    await expect(checks).toHaveAttribute("aria-selected", "true");
+  },
+};
