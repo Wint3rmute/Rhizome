@@ -67,6 +67,15 @@ const placed = storyProject("Port resize", {
   ),
 });
 
+// The same, with the hub a little lower, so that the line has two bends.
+const bent = storyProject("Connection drag", {
+  "main.hcl": SENSOR_HUB,
+  "views/demo.hcl": view(
+    "demo",
+    node("demo/sensor", 100, 300) + node("demo/hub", 600, 340),
+  ),
+});
+
 // `svc` forwards its port `api` to `proxy` inside it.
 const proxied = storyProject("Proxy port drag", {
   "main.hcl": `protocol "sig" {}
@@ -237,6 +246,35 @@ export const DragAPort: Story = {
     await user.keyboard("{Control>}z{/Control}");
     await waitFor(async () =>
       expect(await linked.read("views/demo.hcl")).not.toContain('port "data"'),
+    );
+  },
+};
+
+/** A dragged connection takes both its ports along and levels them, which one
+ * undo takes back. */
+export const DragAConnection: Story = {
+  args: { projectId: bent.id },
+  loaders: [() => bent.seed()],
+  play: async ({ canvasElement }) => {
+    const { user, drag } = await open(canvasElement);
+    const line = await waitFor(() => {
+      const found = canvasElement.querySelector(
+        '[data-testid="diagram-connection-label"]',
+      );
+      if (!found) throw new Error("no connection");
+      return found;
+    });
+    await drag(line, 0, 20);
+    await bent.saves(/port "in"/, "views/demo.hcl");
+    const saved = await bent.read("views/demo.hcl");
+    const [data, into] = [...saved.matchAll(/offset = ([\d.]+)/g)].map(
+      (match) => Number(match[1]),
+    );
+    // The boxes are 100 high, and the hub starts 40 below the sensor.
+    await expect((data ?? 0) * 100).toBeCloseTo((into ?? 0) * 100 + 40, 1);
+    await user.keyboard("{Control>}z{/Control}");
+    await waitFor(async () =>
+      expect(await bent.read("views/demo.hcl")).not.toContain("offset"),
     );
   },
 };

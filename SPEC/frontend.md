@@ -180,6 +180,24 @@ writes nothing.
 - Any refusal (taken label, unknown component, …) leaves the model untouched
   and the dialog open.
 
+## Dragging a connection
+
+Dragging a connection's line slides the ports at both its ends along their
+sides, so that they stay level with each other. A press that does not move is a
+click. Snap-to-grid applies, and one undo takes the drag back.
+
+| Ends                                     | What the drag does                                            |
+| ---------------------------------------- | ------------------------------------------------------------- |
+| Left or right sides, or top or bottom    | Both ports go to the pointer's height (or `x`)                |
+| Such sides, boxes that don't overlap     | Each port stops at the end of its side nearest the other      |
+| One vertical and one horizontal side     | Each port follows the pointer along its own side              |
+| The same side of two separate boxes      | Both ports move by the same distance                          |
+| A port that other connections use too    | It stays, and the other port lines up with it                 |
+| Both ports used by other connections too | Both move                                                     |
+| Ports the view had not placed            | Their neighbours are placed where they are, so none move over |
+
+On touch, only the selected connection drags.
+
 ## Deleting a connection
 
 Both the connection inspector's button and the Connections sidebar trash open

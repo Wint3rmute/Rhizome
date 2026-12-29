@@ -163,6 +163,8 @@
     computeLcaScope,
     computeResizedBox,
     depthOf,
+    type DraggedEnd,
+    dragConnection,
     findConnectTarget,
     findReparentTarget,
     MIN_NODE_SIZE,
@@ -196,7 +198,7 @@
   import { createCinematicOptions } from "./cinematicOptions.svelte";
   import { fitCamera, sceneBounds } from "./blend";
   import { drawingOf, noteBounds } from "./drawing";
-  import { buildEditorScene } from "./scene";
+  import { buildEditorScene, type DiagramEdge } from "./scene";
   import { connectionRows, findViewConnection } from "./connectionVisibility";
   import { createDiagramTransition } from "./transition.svelte";
   import {
@@ -2525,6 +2527,17 @@
         type: "port-dragging";
         componentIndex: number;
         portLabel: string;
+      }
+    | {
+        // Drag of a connection's line: both its ports slide to keep it
+        // level (see `dragConnection`). Nothing moves, and the press stays
+        // a click, until the pointer has `moved`.
+        type: "edge-dragging";
+        label: string;
+        press: { x: number; y: number };
+        start: { x: number; y: number };
+        moved: boolean;
+        ends: [DraggedPort, DraggedPort];
       };
 
   let interaction: Interaction = $state({ type: "idle" });
@@ -2953,6 +2966,77 @@
       componentIndex: compIndex,
       portLabel,
     };
+  }
+
+  type DraggedPort = DraggedEnd & { index: number; port: string };
+
+  function draggedPort(index: number, label: string): DraggedPort | null {
+    const drawn = drawingOf(editorScene).nodes.find(
+      ({ node }) => node.index === index,
+    );
+    const found = drawn?.ports.find(({ port }) => port.label === label);
+    if (!drawn || !found) return null;
+    return {
+      index,
+      port: label,
+      box: { ...drawn.node.box },
+      side: found.side,
+      at: { ...found.at },
+      fixed: found.edges.length > 1,
+    };
+  }
+
+  function onEdgePointerDown(event: PointerEvent, edge: DiagramEdge): void {
+    if (event.button !== 0 || event.altKey || event.shiftKey) return;
+    if (autoLayoutRunning || readonly || isSpaceHeld()) return;
+    if (!edge.fromPort || !edge.toPort) return;
+    // As with a port, an unselected line is too easy to catch while panning.
+    if (event.pointerType === "touch" && selectedConnection !== edge.label) {
+      event.stopPropagation();
+      panUnlessTapped(event, () => {});
+      return;
+    }
+    const from = draggedPort(edge.from, edge.fromPort);
+    const to = draggedPort(edge.to, edge.toPort);
+    if (!from || !to) return;
+    trackTouchPress(event);
+    event.stopPropagation();
+    event.preventDefault();
+    focusCanvas();
+    interaction = {
+      type: "edge-dragging",
+      label: edge.label,
+      press: { x: event.clientX, y: event.clientY },
+      start: svgPoint(root_svg, event.clientX, event.clientY),
+      moved: false,
+      ends: [from, to],
+    };
+  }
+
+  // Ports that were never placed share their side evenly, so placing one
+  // would move the others: they are placed where they are first.
+  function pinNeighbours({ index, port, side }: DraggedPort): void {
+    const spots = portPositions[getComponentKey(index)];
+    if (spots?.[port]) return;
+    const drawn = drawingOf(editorScene).nodes.find(
+      ({ node }) => node.index === index,
+    );
+    if (!drawn) return;
+    const { box } = drawn.node;
+    for (const other of drawn.ports) {
+      const label = other.port.label;
+      if (label === port || other.side !== side || spots?.[label]) continue;
+      writePortSpot(
+        index,
+        label,
+        nearestPortSpot(
+          box.width,
+          box.height,
+          other.at.x - box.x,
+          other.at.y - box.y,
+        ),
+      );
+    }
   }
 
   // Shows/hides a port in the open view (Components tree checkbox). One
@@ -3942,6 +4026,41 @@
         writePortSpot(current.componentIndex, current.portLabel, spot);
         return;
       }
+      case "edge-dragging": {
+        const pointer = { x: event.clientX, y: event.clientY };
+        if (!current.moved) {
+          // A click that wobbles is still a click.
+          if (
+            Math.hypot(
+              pointer.x - current.press.x,
+              pointer.y - current.press.y,
+            ) < 4
+          )
+            return;
+          recordUndoPoint();
+          selectedConnection = current.label;
+          clearSelection();
+        }
+        const [from, to] = current.ends;
+        const spots = dragConnection(
+          from,
+          to,
+          current.start,
+          svgPoint(root_svg, pointer.x, pointer.y),
+          snapEnabled ? snap : (value) => value,
+        );
+        if (!current.moved) {
+          current.ends.forEach((end, i) => {
+            if (spots[i]) pinNeighbours(end);
+          });
+          interaction = { ...current, moved: true };
+        }
+        current.ends.forEach((end, i) => {
+          const spot = spots[i];
+          if (spot) writePortSpot(end.index, end.port, spot);
+        });
+        return;
+      }
       case "marquee": {
         const svgCoords = svgPoint(root_svg, event.clientX, event.clientY);
         interaction = { ...current, x: svgCoords.x, y: svgCoords.y };
@@ -3964,7 +4083,7 @@
     touchPress?.tap?.();
     touchPress = null;
     const current = interaction;
-    if (current.type === "port-dragging") {
+    if (current.type === "port-dragging" || current.type === "edge-dragging") {
       // The spot was written live on every mousemove; the undo point was
       // recorded at drag start. Nothing left to commit.
       interaction = { type: "idle" };
@@ -4691,6 +4810,8 @@
         return "Connecting";
       case "port-dragging":
         return "Moving port";
+      case "edge-dragging":
+        return interaction.moved ? "Moving connection" : null;
       case "resizing":
         return "Resizing";
       case "panning":
@@ -5218,6 +5339,7 @@
             selectedConnection = edge.label;
             clearSelection();
           }}
+          {onEdgePointerDown}
           onEdgeContextMenu={openConnectionContextMenu}
           onNotePointerDown={onAnnotationMouseDown}
           onNoteDblClick={(event, index) => {

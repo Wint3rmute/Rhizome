@@ -58,6 +58,7 @@
     onPortDragStart,
     onResizePointerDown,
     onEdgeClick,
+    onEdgePointerDown,
     onEdgeContextMenu,
     edgeLabel,
     onNotePointerDown,
@@ -118,6 +119,9 @@
       | undefined;
     onEdgeContextMenu?:
       ((event: MouseEvent, label: string) => void) | undefined;
+    /** Drag of a connection's line, which moves the ports at its ends. */
+    onEdgePointerDown?:
+      ((event: PointerEvent, edge: DiagramEdge) => void) | undefined;
     /**
      * How an edge announces itself, for surfaces where selecting one is what
      * there is to do. It makes every edge a button for the keyboard and for
@@ -464,11 +468,16 @@
       ? "none"
       : undefined}
     class={[
-      edgeInteractive && "cursor-pointer",
+      onEdgePointerDown && edge.fromPort && edge.toPort
+        ? "cursor-move"
+        : edgeInteractive && "cursor-pointer",
       edge.selected && "diagram-edge--highlighted",
       edge.realizing && "diagram-edge--realizing",
     ]}
     onclick={onEdgeClick ? (event) => onEdgeClick?.(event, edge) : undefined}
+    onpointerdown={onEdgePointerDown
+      ? (event) => onEdgePointerDown?.(event, edge)
+      : undefined}
     oncontextmenu={onEdgeContextMenu
       ? (event) => onEdgeContextMenu?.(event, edge.label)
       : undefined}

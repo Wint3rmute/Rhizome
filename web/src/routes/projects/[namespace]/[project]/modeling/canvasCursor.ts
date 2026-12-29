@@ -13,7 +13,8 @@ export type CanvasInteractionType =
   | "panning"
   | "marquee"
   | "connecting"
-  | "port-dragging";
+  | "port-dragging"
+  | "edge-dragging";
 
 export function canvasCursor(opts: {
   autoLayoutRunning: boolean;
@@ -33,6 +34,7 @@ export function canvasCursor(opts: {
     case "idle":
     case "connecting":
     case "port-dragging":
+    case "edge-dragging":
       return "grab";
   }
 }

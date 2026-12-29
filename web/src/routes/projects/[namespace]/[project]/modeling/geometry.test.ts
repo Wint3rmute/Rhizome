@@ -8,7 +8,9 @@ import {
   computeLcaScope,
   computeResizedBox,
   computeResizeHandles,
+  type DraggedEnd,
   depthOf,
+  dragConnection,
   findConnectTarget,
   findReparentTarget,
   MIN_ANNOTATION_SCALE,
@@ -589,5 +591,138 @@ describe("computeLcaScope", () => {
 
   it("rejects cross-system connections", () => {
     expect(computeLcaScope("drone1/sensor", "drone2/controller")).toBeNull();
+  });
+});
+
+describe("dragConnection", () => {
+  const box = (x: number, y: number): Box => ({
+    x,
+    y,
+    width: 100,
+    height: 100,
+  });
+  const end = (
+    at: Box,
+    side: DraggedEnd["side"],
+    offset = 0.5,
+    fixed = false,
+  ): DraggedEnd => ({
+    box: at,
+    side,
+    at: {
+      x:
+        side === "left"
+          ? at.x
+          : side === "right"
+            ? at.x + at.width
+            : at.x + at.width * offset,
+      y:
+        side === "top"
+          ? at.y
+          : side === "bottom"
+            ? at.y + at.height
+            : at.y + at.height * offset,
+    },
+    fixed,
+  });
+  const rounded = (spots: ReturnType<typeof dragConnection>) =>
+    spots.map(
+      (spot) =>
+        spot && { ...spot, offset: Math.round(spot.offset * 1000) / 1000 },
+    );
+  const drag = (
+    a: DraggedEnd,
+    b: DraggedEnd,
+    x: number,
+    y: number,
+    snap = (value: number) => value,
+  ) => rounded(dragConnection(a, b, { x: 0, y: 0 }, { x, y }, snap));
+
+  const left = end(box(0, 0), "right", 0.2);
+  const right = end(box(300, 40), "left");
+
+  it("levels both ports with the pointer", () => {
+    expect(drag(left, right, 200, 70)).toEqual([
+      { side: "right", offset: 0.7 },
+      { side: "left", offset: 0.3 },
+    ]);
+  });
+
+  it("stops where one side ends", () => {
+    expect(drag(left, right, 200, -50)).toEqual([
+      { side: "right", offset: 0.48 },
+      { side: "left", offset: 0.08 },
+    ]);
+  });
+
+  it("brings the ports as close as boxes that don't overlap let them", () => {
+    expect(drag(left, end(box(300, 200), "left"), 200, 0)).toEqual([
+      { side: "right", offset: 0.92 },
+      { side: "left", offset: 0.08 },
+    ]);
+  });
+
+  it("levels the pointer's x between a top and a bottom side", () => {
+    const top = end(box(0, 0), "bottom");
+    const bottom = end(box(20, 300), "top");
+    expect(drag(top, bottom, 60, 200)).toEqual([
+      { side: "bottom", offset: 0.6 },
+      { side: "top", offset: 0.4 },
+    ]);
+  });
+
+  it("lines the other port up with a shared one, which stays", () => {
+    const shared = end(box(300, 40), "left", 0.5, true);
+    expect(drag(left, shared, 200, 20)).toEqual([
+      { side: "right", offset: 0.9 },
+      null,
+    ]);
+  });
+
+  it("moves both ports if both are shared", () => {
+    const a = end(box(0, 0), "right", 0.2, true);
+    const b = end(box(300, 0), "left", 0.5, true);
+    expect(drag(a, b, 200, 70)).toEqual([
+      { side: "right", offset: 0.7 },
+      { side: "left", offset: 0.7 },
+    ]);
+  });
+
+  it("moves a corner to the pointer", () => {
+    expect(drag(left, end(box(300, 300), "top"), 330, 70)).toEqual([
+      { side: "right", offset: 0.7 },
+      { side: "top", offset: 0.3 },
+    ]);
+  });
+
+  it("moves the same sides of two separate boxes by the same distance", () => {
+    const a = end(box(0, 0), "right", 0.2);
+    const b = end(box(300, 0), "right", 0.5);
+    expect(drag(a, b, 500, 30)).toEqual([
+      { side: "right", offset: 0.5 },
+      { side: "right", offset: 0.8 },
+    ]);
+    // ...for as long as both have room.
+    expect(drag(a, b, 500, 90)).toEqual([
+      { side: "right", offset: 0.62 },
+      { side: "right", offset: 0.92 },
+    ]);
+  });
+
+  it("levels a part with the box around it", () => {
+    const outer = end({ x: 0, y: 0, width: 400, height: 200 }, "left", 0.5);
+    const inner = end(box(50, 40), "left", 0.2);
+    expect(drag(outer, inner, 30, 90)).toEqual([
+      { side: "left", offset: 0.45 },
+      { side: "left", offset: 0.5 },
+    ]);
+  });
+
+  it("snaps the level to the grid", () => {
+    const snap = (value: number) => Math.round(value / 10) * 10;
+    expect(drag(left, right, 0, 68, snap)).toEqual([
+      { side: "right", offset: 0.7 },
+      { side: "left", offset: 0.3 },
+    ]);
   });
 });
