@@ -8,11 +8,7 @@
   import NetActivityIndicator from "./NetActivityIndicator.svelte";
   import Icon from "./Icon.svelte";
   import { builtin } from "../iconHelper";
-  import {
-    ACTIVITY_LABELS,
-    isUploading,
-    type NetActivitySnapshot,
-  } from "../netActivity";
+  import { ACTIVITY_LABELS, type NetActivitySnapshot } from "../netActivity";
   import {
     liveLabel,
     relativeTime,
@@ -59,8 +55,6 @@
   // nothing new arrives.
   let down = $derived(live !== null && live.state !== "open");
   let busy = $derived(activity.visible && activity.label !== null);
-  // A save shows its pill after a moment; until then nothing says it landed.
-  let saving = $derived(isUploading(activity));
   let stateTone = $derived(
     live?.state === "off"
       ? "text-error-ink"
@@ -109,7 +103,7 @@
       error={activity.error}
       fading={activity.fading}
     />
-  {:else if saving}
+  {:else if activity.saving}
     <span
       role="status"
       data-testid="net-activity"

@@ -35,6 +35,10 @@ export const ACTIVITY_INDICATOR_DELAY_MS = 300;
 /** Fade-out length once the last tracked request settles (~500ms). */
 export const ACTIVITY_FADE_OUT_MS = 500;
 
+/** The bar says "Saved" only once no save has run for this long, so that it
+ * does not flip back and forth between saves made in quick succession. */
+export const SAVED_DELAY_MS = 1_000;
+
 export type FetchLike = (
   input: RequestInfo | URL,
   init?: RequestInit,
@@ -185,6 +189,9 @@ export interface NetActivitySnapshot {
   /** The projects whose last edits the server did not take (see
    * `setUnsaved`). */
   unsaved: string[];
+  /** A save is in flight, or one ended less than `SAVED_DELAY_MS` ago without
+   * the pill having shown it. */
+  saving: boolean;
 }
 
 function prefersReducedMotion(): boolean {
@@ -207,11 +214,13 @@ export class NetActivityTracker {
   requests: NetRequest[] = [];
   lastFailure: NetFailure | null = null;
   unsaved: string[] = [];
+  saving = false;
 
   constructor(private readonly now: () => number = Date.now) {}
 
   private showTimer: ReturnType<typeof setTimeout> | null = null;
   private fadeTimer: ReturnType<typeof setTimeout> | null = null;
+  private savedTimer: ReturnType<typeof setTimeout> | null = null;
   private listeners = new Set<() => void>();
 
   subscribe(listener: () => void): () => void {
@@ -231,6 +240,7 @@ export class NetActivityTracker {
       requests: [...this.requests],
       lastFailure: this.lastFailure,
       unsaved: [...this.unsaved],
+      saving: this.saving,
     };
   }
 
@@ -251,6 +261,7 @@ export class NetActivityTracker {
     this.requests = [];
     this.lastFailure = null;
     this.unsaved = [];
+    this.endSaving();
     this.emit();
   }
 
@@ -262,6 +273,8 @@ export class NetActivityTracker {
     if (this.unsaved.includes(projectId) === unsaved) return;
     this.unsaved = this.unsaved.filter((id) => id !== projectId);
     if (unsaved) this.unsaved.push(projectId);
+    // A refused save must not read as still being saved.
+    if (unsaved && !isUploading(this.snapshot())) this.endSaving();
     this.emit();
   }
 
@@ -291,6 +304,10 @@ export class NetActivityTracker {
       this.fadeTimer = null;
     }
     this.fading = false;
+    if (label === LABEL_UPLOADING) {
+      this.endSaving();
+      this.saving = true;
+    }
     if (!this.visible && this.showTimer === null) {
       this.showTimer = setTimeout(() => {
         this.showTimer = null;
@@ -322,8 +339,31 @@ export class NetActivityTracker {
     }
   }
 
+  private endSaving(): void {
+    if (this.savedTimer !== null) {
+      clearTimeout(this.savedTimer);
+      this.savedTimer = null;
+    }
+    this.saving = false;
+  }
+
+  /** After the last save settled: hold "Saving…" for a moment, unless the
+   * pill is showing and will say how it went. */
+  private holdSaving(isError: boolean): void {
+    if (!this.saving || isUploading(this.snapshot())) return;
+    if (isError || this.visible) {
+      this.endSaving();
+      return;
+    }
+    this.savedTimer = setTimeout(() => {
+      this.endSaving();
+      this.emit();
+    }, SAVED_DELAY_MS);
+  }
+
   private settle(isError: boolean, label: string): void {
     this.count = Math.max(0, this.count - 1);
+    if (label === LABEL_UPLOADING) this.holdSaving(isError);
     if (this.count > 0) {
       if (isError) {
         if (this.showTimer !== null) {
