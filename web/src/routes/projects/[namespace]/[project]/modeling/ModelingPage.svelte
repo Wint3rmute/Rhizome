@@ -1924,102 +1924,65 @@
     noteDiagramEdited();
   }
 
-  async function undoUnifiedEntry(): Promise<boolean> {
-    if (!history.canUndo) return false;
-    const info = history.peekUndo()?.info;
-    let undone: boolean;
+  type Step = "undo" | "redo";
+  const STEP_LABEL = { undo: "Undo", redo: "Redo" } as const;
+
+  // The newest entry of the shared history (model and files) one step back
+  // or forward.
+  async function stepSharedEntry(step: Step): Promise<boolean> {
+    if (!(step === "undo" ? history.canUndo : history.canRedo)) return false;
+    const info = (step === "undo" ? history.peekUndo() : history.peekRedo())
+      ?.info;
+    let stepped: boolean;
     try {
-      undone = await history.undo();
+      stepped = await (step === "undo" ? history.undo() : history.redo());
     } catch (error) {
       if (!isLockRefusal(error)) throw error;
       await handleModelingLockLost();
       return false;
     }
-    if (!undone) {
+    if (!stepped) {
       // The project changed elsewhere: the layout steps are as stale.
       resetDiagramHistory();
       return false;
     }
-    await followViewRename(info, "undo");
+    await followViewRename(info, step);
     await reloadAfterHistory();
-    flashActivity("Undo");
+    flashActivity(STEP_LABEL[step]);
     return true;
   }
 
-  function undoDiagramEntry(): boolean {
-    const previous = undoHistory(
+  // The newest layout-only entry one step back or forward.
+  function stepDiagramEntry(step: Step): boolean {
+    const [from, to] =
+      step === "undo"
+        ? [diagramUndoSeqs, diagramRedoSeqs]
+        : [diagramRedoSeqs, diagramUndoSeqs];
+    const snapshot = (step === "undo" ? undoHistory : redoHistory)(
       diagramHistory,
       snapshotDiagram(),
       UNDO_HISTORY_LIMIT,
     );
-    if (previous) {
-      applyDiagramSnapshot(previous);
-      const seq = diagramUndoSeqs.pop();
-      if (seq !== undefined) {
-        diagramRedoSeqs.push(seq);
-        while (diagramRedoSeqs.length > UNDO_HISTORY_LIMIT) {
-          diagramRedoSeqs.shift();
-        }
-      }
-      flashActivity("Undo");
-      return true;
+    const seq = from.pop();
+    if (!snapshot) return false;
+    applyDiagramSnapshot(snapshot);
+    if (seq !== undefined) {
+      to.push(seq);
+      while (to.length > UNDO_HISTORY_LIMIT) to.shift();
     }
-    diagramUndoSeqs.pop();
-    return false;
-  }
-
-  async function redoUnifiedEntry(): Promise<boolean> {
-    if (!history.canRedo) return false;
-    const info = history.peekRedo()?.info;
-    let redone: boolean;
-    try {
-      redone = await history.redo();
-    } catch (error) {
-      if (!isLockRefusal(error)) throw error;
-      await handleModelingLockLost();
-      return false;
-    }
-    if (!redone) {
-      // The project changed elsewhere: the layout steps are as stale.
-      resetDiagramHistory();
-      return false;
-    }
-    await followViewRename(info, "redo");
-    await reloadAfterHistory();
-    flashActivity("Redo");
+    flashActivity(STEP_LABEL[step]);
     return true;
   }
 
-  function redoDiagramEntry(): boolean {
-    const next = redoHistory(
-      diagramHistory,
-      snapshotDiagram(),
-      UNDO_HISTORY_LIMIT,
-    );
-    if (next) {
-      applyDiagramSnapshot(next);
-      const seq = diagramRedoSeqs.pop();
-      if (seq !== undefined) {
-        diagramUndoSeqs.push(seq);
-        while (diagramUndoSeqs.length > UNDO_HISTORY_LIMIT) {
-          diagramUndoSeqs.shift();
-        }
-      }
-      flashActivity("Redo");
-      return true;
-    }
-    return false;
-  }
-
-  // Ctrl/Cmd+Z. Blocked while auto-layout is running, same as the other
-  // diagram-mutating interactions — restoring a snapshot while the
-  // animation loop is still writing every frame would just get immediately
-  // overwritten. Picks the most recent entry across both stacks by sequence,
-  // so a drag after a create reverts the drag first.
-  function undoDiagramEdit(): Promise<void> {
+  // Ctrl/Cmd+Z, and Ctrl/Cmd+Y or Ctrl/Cmd+Shift+Z. Blocked while auto-layout
+  // is running, same as the other diagram-mutating interactions: restoring a
+  // snapshot while the animation loop is still writing every frame would just
+  // get immediately overwritten. Picks the most recent entry across both
+  // stacks by sequence, so a drag after a create reverts the drag first.
+  function stepDiagramEdit(step: Step): Promise<void> {
     return afterHistoryStep(async () => {
       if (autoLayoutRunning) return;
-      if (!(await undoOnce())) flashActivity("No more actions to undo");
+      if (!(await stepOnce(step))) flashActivity(`No more actions to ${step}`);
     });
   }
 
@@ -2034,40 +1997,17 @@
     return step;
   }
 
-  async function undoOnce(): Promise<boolean> {
-    const unifiedTop = history.undoSeq;
-    const diagramTop = top(diagramUndoSeqs);
+  async function stepOnce(step: Step): Promise<boolean> {
+    const sharedTop = step === "undo" ? history.undoSeq : history.redoSeq;
+    const diagramTop = top(step === "undo" ? diagramUndoSeqs : diagramRedoSeqs);
     if (
-      unifiedTop !== undefined &&
-      (diagramTop === undefined || unifiedTop > diagramTop)
+      sharedTop !== undefined &&
+      (diagramTop === undefined || sharedTop > diagramTop)
     ) {
-      if (await undoUnifiedEntry()) return true;
-      return undoDiagramEntry();
+      return (await stepSharedEntry(step)) || stepDiagramEntry(step);
     }
-    if (diagramTop !== undefined && undoDiagramEntry()) return true;
-    return undoUnifiedEntry();
-  }
-
-  // Ctrl/Cmd+Y (or Ctrl/Cmd+Shift+Z, the Mac-idiomatic alternative).
-  function redoDiagramEdit(): Promise<void> {
-    return afterHistoryStep(async () => {
-      if (autoLayoutRunning) return;
-      if (!(await redoOnce())) flashActivity("No more actions to redo");
-    });
-  }
-
-  async function redoOnce(): Promise<boolean> {
-    const unifiedTop = history.redoSeq;
-    const diagramTop = top(diagramRedoSeqs);
-    if (
-      unifiedTop !== undefined &&
-      (diagramTop === undefined || unifiedTop > diagramTop)
-    ) {
-      if (await redoUnifiedEntry()) return true;
-      return redoDiagramEntry();
-    }
-    if (diagramTop !== undefined && redoDiagramEntry()) return true;
-    return redoUnifiedEntry();
+    if (diagramTop !== undefined && stepDiagramEntry(step)) return true;
+    return stepSharedEntry(step);
   }
 
   // Runs one model mutation plus its canvas placement as a single undoable
@@ -2205,8 +2145,8 @@
   // page only supplies one action per Modeling shortcut; the map is typed
   // against the registry, so a missing or misspelt id does not compile.
   const diagramShortcuts: ShortcutHandlers<"modeling"> = {
-    "modeling.undo": () => void undoDiagramEdit(),
-    "modeling.redo": () => void redoDiagramEdit(),
+    "modeling.undo": () => void stepDiagramEdit("undo"),
+    "modeling.redo": () => void stepDiagramEdit("redo"),
     // The canvas' y axis points down.
     "modeling.nudge-left": () => nudgeSelection(-1, 0),
     "modeling.nudge-right": () => nudgeSelection(1, 0),
