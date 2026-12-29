@@ -286,22 +286,6 @@ export async function replaceModel(page: Page, content: string): Promise<void> {
   });
 }
 
-/**
- * Answers the "New connection" dialog that opens after a connection is drawn:
- * names the connection and creates it with the prefilled ports. Returns once
- * the dialog is gone.
- */
-export async function confirmNewConnection(
-  page: Page,
-  name: string,
-): Promise<void> {
-  const dialog = page.getByTestId("new-connection-modal");
-  await expect(dialog).toBeVisible();
-  await dialog.getByTestId("new-connection-name").fill(name);
-  await dialog.getByTestId("new-connection-create").click();
-  await expect(dialog).toBeHidden();
-}
-
 /** Adds `views/<name>` to project `projectId`, before the page loads it. */
 export async function seedView(
   page: Page,
