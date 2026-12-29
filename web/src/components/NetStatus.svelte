@@ -8,7 +8,11 @@
   import NetActivityIndicator from "./NetActivityIndicator.svelte";
   import Icon from "./Icon.svelte";
   import { builtin } from "../iconHelper";
-  import { isUploading, type NetActivitySnapshot } from "../netActivity";
+  import {
+    ACTIVITY_LABELS,
+    isUploading,
+    type NetActivitySnapshot,
+  } from "../netActivity";
   import {
     liveLabel,
     relativeTime,
@@ -19,6 +23,18 @@
   const offlineIcon = builtin("wifi-off");
   const reconnectIcon = builtin("refresh-cw");
   const alertIcon = builtin("triangle-exclamation-point");
+
+  // Everything the cell can say. All of it is laid out, unseen, under the
+  // current state, so the cell is as wide as the widest and never resizes.
+  const allLabels = [
+    ...ACTIVITY_LABELS,
+    "Connecting…",
+    "Reconnecting…",
+    "Disconnected",
+    "Saving…",
+    "Not saved",
+    "Project Saved",
+  ];
 
   let {
     activity,
@@ -55,6 +71,21 @@
 </script>
 
 {#snippet cell()}
+  <span class="inline-grid justify-items-end *:[grid-area:1/1]">
+    <!-- The labels are drawn by CSS, so that they are not text in the page.
+         `pl-5` is the room the icon and its gap take. -->
+    {#each allLabels as label (label)}
+      <span
+        aria-hidden="true"
+        class="invisible pl-5 text-xs after:content-[attr(data-label)]"
+        data-label={label}
+      ></span>
+    {/each}
+    {@render state()}
+  </span>
+{/snippet}
+
+{#snippet state()}
   {#if down && live !== null}
     <span
       role="status"

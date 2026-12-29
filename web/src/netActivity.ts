@@ -54,6 +54,10 @@ const ERROR_LABELS: Record<string, string> = {
   [LABEL_RELEASING]: "Release failed",
 };
 
+/** Every label a request can put in the widget, failed ones included. */
+export const ACTIVITY_LABELS: readonly string[] =
+  Object.entries(ERROR_LABELS).flat();
+
 /** Error label for a failed active label (falls back to a generic form). */
 export function errorLabelForActiveLabel(activeLabel: string): string {
   const mapped = ERROR_LABELS[activeLabel];

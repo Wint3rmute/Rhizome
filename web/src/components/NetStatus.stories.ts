@@ -1,5 +1,6 @@
 import type { Meta, StoryObj } from "@storybook/svelte";
 import { expect, fn, userEvent, waitFor, within } from "storybook/test";
+import { mount, unmount } from "svelte";
 import NetStatus from "./NetStatus.svelte";
 import type { NetActivitySnapshot } from "../netActivity";
 import type { LiveStatusSnapshot } from "../liveStatus";
@@ -211,6 +212,34 @@ export const DetailsConnected: Story = {
     await expect(
       within(details).queryByRole("button", { name: "Reconnect now" }),
     ).not.toBeInTheDocument();
+  },
+};
+
+// The cell keeps one width, whatever it says.
+export const OneWidth: Story = {
+  tags: ["no-vrt"],
+  play: async ({ canvasElement }) => {
+    const syncing = { ...idle, count: 1, label: "Syncing…", visible: true };
+    const states = [
+      { activity: idle },
+      { activity: syncing },
+      { activity: { ...syncing, error: "Project update failed" } },
+      { activity: idle, unsaved: true },
+      { activity: idle, live: reconnecting },
+      { activity: idle, live: { ...connected, state: "off" as const } },
+    ];
+    const widths = states.map((props) => {
+      const target = canvasElement.appendChild(document.createElement("div"));
+      const view = mount(NetStatus, {
+        target,
+        props: { live: connected, now: NOW, ...props },
+      });
+      const width = within(target).getByRole("button").offsetWidth;
+      void unmount(view);
+      target.remove();
+      return width;
+    });
+    await expect(new Set(widths).size).toBe(1);
   },
 };
 
