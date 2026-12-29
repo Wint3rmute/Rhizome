@@ -343,7 +343,8 @@ impl Placed<'_> {
 /// The hops of `breakdown` as a list shows them. Each part of the route stays
 /// together and is read from its own start. Hops that are parallel or have gaps
 /// between them keep the order in which they are declared.
-pub(crate) fn list(breakdown: &Breakdown<'_>) -> Vec<usize> {
+pub(crate) fn list(breakdown: &mut Breakdown<'_>) -> Vec<usize> {
+    let mut directions = Vec::new();
     let mut list = Vec::with_capacity(breakdown.hops.len());
     // What is still to be added, the next one last.
     let mut pending: Vec<&Hop<'_>> = breakdown.hops.first().into_iter().collect();
@@ -351,8 +352,18 @@ pub(crate) fn list(breakdown: &Breakdown<'_>) -> Vec<usize> {
         list.push(hop.index);
         let children = breakdown.children(hop);
         match single_way(&children, hop.ends) {
-            Some(way) => pending.extend(way.iter().rev().map(|(hop, _)| *hop)),
+            Some(way) => {
+                for (child, destination) in way.into_iter().rev() {
+                    directions.push((child.index, child.to != destination));
+                    pending.push(child);
+                }
+            }
             None => pending.extend(children.iter().rev()),
+        }
+    }
+    for (index, reversed) in directions {
+        if let Some(hop) = breakdown.hops.get_mut(index) {
+            hop.reversed = Some(reversed);
         }
     }
     list

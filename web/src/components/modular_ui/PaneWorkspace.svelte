@@ -17,6 +17,7 @@
     leftTour,
     rightTour,
     testid,
+    minCenter,
   }: {
     scope: string;
     store: ReturnType<typeof createPaneLayout>;
@@ -28,12 +29,13 @@
     leftTour?: string;
     rightTour?: string;
     testid?: string;
+    minCenter?: number;
   } = $props();
 
   // Switching modes can replace the store without unmounting the canvas.
   let layout = $derived(store.read());
   let width = $state(0);
-  let fit = $derived(fitPanes(width, layout, !!rightTitle));
+  let fit = $derived(fitPanes(width, layout, !!rightTitle, minCenter));
   let compact = $derived(fit.compact);
   let drawer = $derived.by<PaneSide | null>(() => {
     // Drop temporary drawers when switching modes or returning to desktop.

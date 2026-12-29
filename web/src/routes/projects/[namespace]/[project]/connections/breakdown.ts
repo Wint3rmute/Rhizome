@@ -134,6 +134,7 @@ export function breakdown(
   const { hops, list } = model.breakdown(rootEntry.id);
   const nodes = occurrences(hops, index);
   const entries = nodes.filter((node) => node.copies[0] === node);
+  const ordered = list.map((i) => at(nodes, i));
   const components = componentDataByKey(model);
   const ports = model.ports();
   const protocols = new Map(model.protocols().map((p) => [p.label, p]));
@@ -229,9 +230,16 @@ export function breakdown(
     keys: model.component_keys(),
     protocols,
     endpoint,
+    model,
+    index,
+    components,
+    steps(node: Occurrence) {
+      const owner = node.copies[0] ?? node;
+      return ordered.filter((n) => n.parent === owner);
+    },
     /** The hops of the first `layers` layers, in the order of the route. */
     list(layers: number): Occurrence[] {
-      return list.map((i) => at(nodes, i)).filter((n) => n.depth <= layers);
+      return ordered.filter((n) => n.depth <= layers);
     },
     /** The same layers as a diagram for a pane of this size, in pixels. */
     sheet(

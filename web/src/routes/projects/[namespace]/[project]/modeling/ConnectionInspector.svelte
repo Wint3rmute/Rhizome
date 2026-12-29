@@ -1,4 +1,7 @@
 <script lang="ts">
+  import type { Snippet } from "svelte";
+  import type { Occurrence } from "../connections/breakdown";
+  import RealizationTimeline from "../connections/RealizationTimeline.svelte";
   import AccordionItem from "../../../../../components/AccordionItem.svelte";
   import ComponentIcon from "../../../../../components/ComponentIcon.svelte";
   import EntityHeader from "../../../../../components/EntityHeader.svelte";
@@ -88,7 +91,7 @@
      */
     onreverse?: () => void;
     /** Selects a connection on the canvas. */
-    onselect: (ref: ConnectionRef) => void;
+    onselect?: (ref: ConnectionRef) => void;
     ondelete: () => void;
     /**
      * Disables every mutating control (inputs, realization add/remove,
@@ -96,6 +99,10 @@
      * protocol" link keep working.
      */
     readonly?: boolean;
+    route?: { steps: Occurrence[]; keys: readonly string[] } | undefined;
+    inspectHop?: (node: Occurrence) => void;
+    previewHop?: ((node: Occurrence | undefined) => void) | undefined;
+    context?: Snippet;
   }
 
   // Which file each panel's attributes are written to, named the way the user
@@ -126,6 +133,10 @@
     onselect,
     ondelete,
     readonly = false,
+    route,
+    inspectHop,
+    previewHop,
+    context,
   }: Props = $props();
 
   // Editable fields mirror the model until committed. Committing on blur keeps
@@ -369,6 +380,170 @@
   </dl>
 {/snippet}
 
+{#snippet rowDetails(row: (typeof realizedRows)[number])}
+  {@render realizationFacts(row)}
+  <div class="flex flex-wrap items-center gap-2">
+    {#if row.shown}
+      <button
+        class="btn btn-xs btn-outline"
+        onclick={() => onselect?.(row.ref)}
+      >
+        Show on canvas
+      </button>
+    {:else}
+      <span class="text-muted">Not in this view</span>
+    {/if}
+    <button
+      class="btn btn-xs btn-ghost ms-auto -me-2 text-error-ink"
+      aria-label="Remove realization {row.ref.label}"
+      disabled={readonly}
+      onclick={() => removeRealization(connectionRefKey(row.ref))}
+    >
+      Remove
+    </button>
+  </div>
+{/snippet}
+{#snippet canvasDetails(node: Occurrence)}
+  {const row = $derived(
+    realizedRows.find(
+      (r) => connectionRefKey(r.ref) === connectionRefKey(node.entry.ref),
+    ),
+  )}
+  {#if row}{@render rowDetails(row)}{/if}
+{/snippet}
+{#snippet realization()}
+  <div class="space-y-2 pt-1" data-testid="realization">
+    {const state = $derived(completeness(connection))}
+    <div class="flex items-center justify-between">
+      <div class="flex flex-wrap items-center gap-2">
+        <span class="panel-section-title"> Realization </span>
+        {#if !inspectHop && projectId && !connection.isDelegation}
+          <a
+            class="inline-flex items-center gap-0.5 text-xs text-(--accent) hover:underline"
+            aria-label="Open connection breakdown"
+            href={connectionHref(
+              projectId,
+              connection.ref,
+              connections.some(
+                (c) =>
+                  c.ref.label === connection.ref.label &&
+                  c.ref.scopePath !== connection.ref.scopePath,
+              ),
+            )}
+          >
+            Breakdown <Icon icon={builtin("arrow-up-right")} class="size-3.5" />
+          </a>
+        {/if}
+      </div>
+      <span
+        class="flex items-center gap-1 text-xs {state.ink}"
+        data-testid="realization-status"
+      >
+        <Icon icon={builtin(state.icon)} class="h-3.5 w-3.5" />
+        {state.word}
+      </span>
+    </div>
+    {#if !connection.complete && connection.blocking !== undefined}
+      <p class="text-xs text-muted">
+        Blocked by <span class="font-mono wrap-anywhere">
+          {refPath(connection.blocking)}
+        </span>
+      </p>
+    {/if}
+
+    {#if connection.isDelegation}
+      <p class="text-xs text-muted" data-testid="delegation-note">
+        A delegation edge relates a port to a port within one component, not a
+        connection to a connection — there is nothing to realize here.
+      </p>
+    {:else if protocol?.leaf}
+      <p class="text-xs text-muted" data-testid="leaf-note">
+        <span class="font-mono">{protocol.label}</span> is a leaf protocol, so this
+        connection needs no realization.
+      </p>
+    {/if}
+
+    {@render context?.()}
+    {#if route && route.steps.length}
+      {#if route.steps.length > 1}<span class="text-xs text-muted">
+          {route.steps.length} hops
+        </span>{/if}
+      <RealizationTimeline
+        {...route}
+        {readonly}
+        preview={previewHop}
+        details={inspectHop ? undefined : canvasDetails}
+        select={(node) =>
+          inspectHop ? inspectHop(node) : onselect?.(node.entry.ref)}
+        remove={(node) => removeRealization(connectionRefKey(node.entry.ref))}
+      />
+    {:else if realizedRows.length > 0}
+      <!-- Another connection starts with every row closed. The list cancels
+             the pane's padding, so its hairlines run from edge to edge. -->
+      {#key connectionRefKey(connection.ref)}
+        <ul
+          class="-mx-4 my-3 divide-y divide-line border-y border-line text-xs"
+          data-testid="realized-by-list"
+        >
+          {#each realizedRows as row (connectionRefKey(row.ref))}
+            <AccordionItem
+              icon={row.state.icon}
+              iconClass={row.state.ink}
+              size="sm"
+              {accordion}
+              testid="realized-by-row"
+            >
+              {#snippet summary()}
+                <span class="sr-only">{row.state.word}</span>
+                <span class="block font-mono font-medium wrap-anywhere">
+                  {refPath(row.ref)}
+                </span>
+                {#if row.target !== undefined}
+                  <span class="block font-mono text-muted wrap-anywhere">
+                    {@render fromTo(
+                      keyWithinRoot(row.target.from),
+                      keyWithinRoot(row.target.to),
+                    )}
+                  </span>
+                {/if}
+              {/snippet}
+              {#snippet details()}
+                {@render rowDetails(row)}
+              {/snippet}
+            </AccordionItem>
+          {/each}
+        </ul>
+      {/key}
+    {/if}
+
+    {#if !connection.isDelegation && !protocol?.leaf}
+      <select
+        class="select select-sm w-full"
+        aria-label="Add realization"
+        disabled={readonly || candidates.length === 0}
+        onchange={(event) => {
+          const value = event.currentTarget.value;
+          event.currentTarget.value = "";
+          if (value !== "") addRealization(value);
+        }}
+      >
+        <option value="">Add realization…</option>
+        <!-- Headings are disabled options, not an `<optgroup>`, for the
+               reason given in WarningLevelSelect. -->
+        {#each candidateGroups as group (group.heading)}
+          <option class="menu-title" value="" disabled>
+            {group.heading}
+          </option>
+          {#each group.connections as other (connectionRefKey(other.ref))}
+            <option value={connectionRefKey(other.ref)}>
+              {candidateLabel(other)}
+            </option>
+          {/each}
+        {/each}
+      </select>
+    {/if}
+  </div>
+{/snippet}
 <div class="space-y-4 text-sm" data-testid="connection-inspector">
   <div>
     <EntityHeader
@@ -405,6 +580,12 @@
     {/if}
   </div>
 
+  {#if inspectHop}
+    {#if sharedWithCopies}<p class="text-xs text-warning-ink">
+        Editing this definition changes every instance.
+      </p>{/if}
+    {@render realization()}
+  {/if}
   <div class="space-y-3 text-xs">
     <!-- Each end flat on the inspector, the two split by a hairline: the
          component, then its port's fields. -->
@@ -505,7 +686,7 @@
         <span class={[protocol.encapsulates.length > 0 && "font-mono"]}>
           {protocol.encapsulates.length === 0
             ? "nothing"
-            : protocol.encapsulates.join(", ")}
+            : [...new Set(protocol.encapsulates)].join(", ")}
         </span>
       </div>
       {#if protocolUsage !== undefined}
@@ -572,147 +753,7 @@
       />
     </div>
 
-    <div class="space-y-2 pt-1" data-testid="realization">
-      {const state = $derived(completeness(connection))}
-      <div class="flex items-center justify-between">
-        <div class="flex flex-wrap items-center gap-2">
-          <span class="panel-section-title"> Realization </span>
-          {#if projectId && !connection.isDelegation}
-            <a
-              class="inline-flex items-center gap-0.5 text-xs text-(--accent) hover:underline"
-              aria-label="Open connection breakdown"
-              href={connectionHref(
-                projectId,
-                connection.ref,
-                connections.some(
-                  (c) =>
-                    c.ref.label === connection.ref.label &&
-                    c.ref.scopePath !== connection.ref.scopePath,
-                ),
-              )}
-            >
-              Breakdown <Icon
-                icon={builtin("arrow-up-right")}
-                class="size-3.5"
-              />
-            </a>
-          {/if}
-        </div>
-        <span
-          class="flex items-center gap-1 text-xs {state.ink}"
-          data-testid="realization-status"
-        >
-          <Icon icon={builtin(state.icon)} class="h-3.5 w-3.5" />
-          {state.word}
-        </span>
-      </div>
-      {#if !connection.complete && connection.blocking !== undefined}
-        <p class="text-xs text-muted">
-          Blocked by <span class="font-mono wrap-anywhere">
-            {refPath(connection.blocking)}
-          </span>
-        </p>
-      {/if}
-
-      {#if connection.isDelegation}
-        <p class="text-xs text-muted" data-testid="delegation-note">
-          A delegation edge relates a port to a port within one component, not a
-          connection to a connection — there is nothing to realize here.
-        </p>
-      {:else if protocol?.leaf}
-        <p class="text-xs text-muted" data-testid="leaf-note">
-          <span class="font-mono">{protocol.label}</span> is a leaf protocol, so this
-          connection needs no realization.
-        </p>
-      {/if}
-
-      {#if realizedRows.length > 0}
-        <!-- Another connection starts with every row closed. The list cancels
-             the pane's padding, so its hairlines run from edge to edge. -->
-        {#key connectionRefKey(connection.ref)}
-          <ul
-            class="-mx-4 my-3 divide-y divide-line border-y border-line text-xs"
-            data-testid="realized-by-list"
-          >
-            {#each realizedRows as row (connectionRefKey(row.ref))}
-              <AccordionItem
-                icon={row.state.icon}
-                iconClass={row.state.ink}
-                size="sm"
-                {accordion}
-                testid="realized-by-row"
-              >
-                {#snippet summary()}
-                  <span class="sr-only">{row.state.word}</span>
-                  <span class="block font-mono font-medium wrap-anywhere">
-                    {refPath(row.ref)}
-                  </span>
-                  {#if row.target !== undefined}
-                    <span class="block font-mono text-muted wrap-anywhere">
-                      {@render fromTo(
-                        keyWithinRoot(row.target.from),
-                        keyWithinRoot(row.target.to),
-                      )}
-                    </span>
-                  {/if}
-                {/snippet}
-                {#snippet details()}
-                  {@render realizationFacts(row)}
-                  <div class="flex flex-wrap items-center gap-2">
-                    {#if row.shown}
-                      <button
-                        class="btn btn-xs btn-outline"
-                        onclick={() => onselect(row.ref)}
-                      >
-                        Show on canvas
-                      </button>
-                    {:else}
-                      <span class="text-muted">Not in this view</span>
-                    {/if}
-                    <button
-                      class="btn btn-xs btn-ghost ms-auto -me-2 text-error-ink"
-                      aria-label="Remove realization {row.ref.label}"
-                      disabled={readonly}
-                      onclick={() =>
-                        removeRealization(connectionRefKey(row.ref))}
-                    >
-                      Remove
-                    </button>
-                  </div>
-                {/snippet}
-              </AccordionItem>
-            {/each}
-          </ul>
-        {/key}
-      {/if}
-
-      {#if !connection.isDelegation && !protocol?.leaf}
-        <select
-          class="select select-sm w-full"
-          aria-label="Add realization"
-          disabled={readonly || candidates.length === 0}
-          onchange={(event) => {
-            const value = event.currentTarget.value;
-            event.currentTarget.value = "";
-            if (value !== "") addRealization(value);
-          }}
-        >
-          <option value="">Add realization…</option>
-          <!-- Headings are disabled options, not an `<optgroup>`, for the
-               reason given in WarningLevelSelect. -->
-          {#each candidateGroups as group (group.heading)}
-            <option class="menu-title" value="" disabled>
-              {group.heading}
-            </option>
-            {#each group.connections as other (connectionRefKey(other.ref))}
-              <option value={connectionRefKey(other.ref)}>
-                {candidateLabel(other)}
-              </option>
-            {/each}
-          {/each}
-        </select>
-      {/if}
-    </div>
+    {#if !inspectHop}{@render realization()}{/if}
   </div>
 
   <div class="divider my-2"></div>

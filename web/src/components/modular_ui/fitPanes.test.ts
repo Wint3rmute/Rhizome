@@ -23,3 +23,17 @@ describe("workspace sizing", () => {
     expect(fitPanes(1280, layout, true).maxLeft).toBe(512);
   });
 });
+
+it("reserves the 600px breakdown before opening both connections panes", () => {
+  expect(fitPanes(1100, layout, true, 600).compact).toBe(true);
+  const fit = fitPanes(
+    1280,
+    { ...layout, leftWidth: 700, rightWidth: 500 },
+    true,
+    600,
+  );
+  expect(fit.compact).toBe(false);
+  expect(1280 - fit.leftWidth - fit.rightWidth - 16).toBeGreaterThanOrEqual(
+    600,
+  );
+});

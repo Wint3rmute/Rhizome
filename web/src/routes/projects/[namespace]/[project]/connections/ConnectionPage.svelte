@@ -1,4 +1,11 @@
 <script lang="ts">
+  import {
+    handleShortcut,
+    isTypingTarget,
+  } from "../../../../../shortcuts/registry";
+  import { projectLock } from "../../../../../collab/projectLock.svelte";
+  import { connectionRefKey } from "../../../../../modelView";
+  import { editConnection, type ConnectionRename } from "./connectionEdits";
   import { goto } from "$app/navigation";
   import { getProjectModel } from "../../../../../ProjectModel.svelte";
   import EmptyState from "../../../../../components/EmptyState.svelte";
@@ -45,23 +52,56 @@
       replace: true,
     });
   });
+  let query = $state("");
+  let view = $state<Breakdown>();
+  function follow({ before, after }: ConnectionRename) {
+    if (root && connectionRefKey(root.ref) === connectionRefKey(before)) {
+      void goto(connectionHref(projectId, after), { replaceState: true });
+    } else view?.renamed(connectionRefKey(before), connectionRefKey(after));
+  }
+  function keydown(event: KeyboardEvent) {
+    if (event.defaultPrevented) return;
+    handleShortcut(
+      event,
+      "connections",
+      {
+        typing: isTypingTarget(event.target),
+        dialogOpen: !!document.querySelector("dialog[open],.modal-open"),
+        readonly: projectLock.readonly,
+        selection: { nodes: 0, notes: 0, primaryNode: false },
+      },
+      {
+        "connections.undo": () =>
+          void editConnection(projectId, project, "undo", follow),
+        "connections.redo": () =>
+          void editConnection(projectId, project, "redo", follow),
+      },
+    );
+  }
 </script>
 
-<ConnectionWorkspace
-  {projectId}
-  {index}
-  selected={root}
-  ready={project.ready}
-  failed={project.ready && !model}
->
-  {#if graph}
-    <Breakdown
-      {projectId}
-      {graph}
-      source={project.sources.find((s) => s.filename === "main.hcl")?.content ??
-        ""}
-    />
-  {:else}
+<svelte:window onkeydown={keydown} />
+
+{#if graph}
+  <Breakdown
+    bind:query
+    bind:this={view}
+    {follow}
+    {project}
+    {projectId}
+    {graph}
+    source={project.sources.find((s) => s.filename === "main.hcl")?.content ??
+      ""}
+  />
+{:else}
+  <ConnectionWorkspace
+    bind:query
+    {projectId}
+    {index}
+    selected={root}
+    ready={project.ready}
+    failed={project.ready && !model}
+  >
     <div
       class="flex flex-1 items-center justify-center min-h-0 overflow-auto py-6"
     >
@@ -138,5 +178,5 @@
         </EmptyState>
       {/if}
     </div>
-  {/if}
-</ConnectionWorkspace>
+  </ConnectionWorkspace>
+{/if}

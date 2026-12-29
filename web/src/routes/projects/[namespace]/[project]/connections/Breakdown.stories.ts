@@ -53,10 +53,32 @@ const BLOCKED: [string, string][] = [
   ['realized_by  = ["thinkcentre-wan"]', ""],
 ];
 
+export const HopTimeline: Story = {
+  play: async ({ canvasElement }) => {
+    await diagramOf(canvasElement).findAllByTestId("diagram-node");
+    const canvas = within(canvasElement);
+    const diagram = diagramOf(canvasElement);
+    await userEvent.click(
+      diagram.getByRole("button", { name: /thinkcentre-wan/ }),
+    );
+    await canvas.findByText("Hop 3");
+    const rows = canvas.getAllByTestId("realized-by-row");
+    await expect(rows).toHaveLength(3);
+    await expect(rows[0]).toHaveTextContent(
+      /Hop 1.*ethernet.*thinkcentre.*router/,
+    );
+    await expect(rows[1]).toHaveTextContent(
+      /Hop 2.*home-uplink.*router.*internet/,
+    );
+    await expect(rows[2]).toHaveTextContent(/Hop 3.*ovh-uplink.*internet.*ovh/);
+  },
+};
+
 /** The return visit to a shared uplink is selected, which marks the first.
  * The boxes name the ports of the physical layer. */
 export const SharedUplinks: Story = {
   play: async ({ canvasElement }) => {
+    await diagramOf(canvasElement).findAllByTestId("diagram-node");
     await expect(boxes(canvasElement)).toEqual([
       ["laptop", "browser"],
       ["router"],
@@ -131,9 +153,9 @@ export const Incomplete: Story = {
     await expect(
       diagramOf(canvasElement).getByRole("button", { pressed: true }),
     ).toHaveTextContent("wifi");
-    await expect(canvas.getByTestId("breakdown-details")).toHaveTextContent(
-      /wifi is not a leaf/,
-    );
+    await expect(
+      canvas.getByTestId("connections-pane-right"),
+    ).toHaveTextContent(/wifi is not a leaf/);
     const list = within(canvas.getByTestId("connections-pane-left"));
     await userEvent.type(list.getByRole("searchbox"), "thinkcentre");
     await expect(list.getAllByTestId("connection-card")).toHaveLength(7);
@@ -191,6 +213,7 @@ export const IncompleteOnPhone: Story = {
 export const NestedRoutes: Story = {
   args: { model: "nested-route", connection: "session" },
   play: async ({ canvasElement }) => {
+    await diagramOf(canvasElement).findAllByTestId("diagram-node");
     const diagram = diagramOf(canvasElement);
     await expect(diagram.getAllByRole("button")).toHaveLength(12);
     await expect(
@@ -226,6 +249,7 @@ export const ParallelCables: Story = {
     ],
   },
   play: async ({ canvasElement }) => {
+    await diagramOf(canvasElement).findAllByTestId("diagram-node");
     const diagram = diagramOf(canvasElement);
     await expect(boxes(canvasElement)).toEqual([
       ["a", "db"],
@@ -263,6 +287,7 @@ export const RouteWarnings: Story = {
     ],
   },
   play: async ({ canvasElement }) => {
+    await diagramOf(canvasElement).findAllByTestId("diagram-node");
     const canvas = within(canvasElement);
     const diagram = diagramOf(canvasElement);
     await expect(diagram.getByText("Off route")).toBeInTheDocument();

@@ -1,64 +1,42 @@
 <script lang="ts">
   import type { Snippet } from "svelte";
-  import { MediaQuery } from "svelte/reactivity";
+
   import EmptyHint from "../../../../../components/EmptyHint.svelte";
   import ListCard from "../../../../../components/ListCard.svelte";
   import StatusBadge from "../../../../../components/StatusBadge.svelte";
-  import Pane from "../../../../../components/modular_ui/Pane.svelte";
-  import Splitter from "../../../../../components/modular_ui/Splitter.svelte";
+  import PaneWorkspace from "../../../../../components/modular_ui/PaneWorkspace.svelte";
   import { createPaneLayout } from "../../../../../components/modular_ui/paneLayout";
-  import { fitPanes } from "../../../../../components/modular_ui/fitPanes";
-  import { connectionRefKey } from "../../../../../modelView";
   import { connectionRows, type Entry } from "./breakdown";
   import { connectionHref } from "./connectionLink";
 
   let {
+    query = $bindable(""),
     projectId,
     index,
     selected,
     ready = true,
     failed = false,
     children,
+    right: inspector,
   }: {
+    query?: string;
     projectId: string;
     index: Entry[];
     selected: Entry | undefined;
     ready?: boolean;
     failed?: boolean;
     children: Snippet;
+    right?: Snippet;
   } = $props();
 
   const panes = createPaneLayout({ key: "rhizome-connections-layout:v1" });
-  let layout = $state(panes.read());
-  let width = $state(0);
-  const fit = $derived(fitPanes(width, layout, false));
-  $effect(() => {
-    panes.write(layout);
-  });
-  // A phone opens on the diagram; the list takes its place on request, until
-  // another connection opens.
-  // Leave the desktop width and hide preference intact when switching.
-  const phone = new MediaQuery("width < 48rem");
-  const selectedKey = $derived(selected && connectionRefKey(selected.ref));
-  let mobileList = $derived.by(() => {
-    void selectedKey;
-    return false;
-  });
-  const hidden = $derived(phone.current ? !mobileList : layout.leftHidden);
-  function toggle(hide: boolean) {
-    if (phone.current) mobileList = !hide;
-    else
-      layout = hide ? panes.hide(layout, "left") : panes.show(layout, "left");
+  let workspace: PaneWorkspace;
+  export function inspect() {
+    workspace.inspect();
   }
-  function resize(dx: number) {
-    layout = panes.resize(
-      layout,
-      "left",
-      Math.min(fit.leftWidth + dx, fit.maxLeft),
-    );
+  export function closeDrawer() {
+    workspace.closeDrawer();
   }
-
-  let query = $state("");
   let list: HTMLDivElement;
   const rows = $derived(
     connectionRows(index).map((row) => {
@@ -79,26 +57,22 @@
   const needle = $derived(query.trim().toLowerCase());
   const shown = $derived(rows.filter((row) => row.text.includes(needle)));
   $effect(() => {
-    if (selectedKey && !hidden)
+    if (selected && list)
       list
         .querySelector('[aria-current="page"]')
         ?.scrollIntoView({ block: "nearest" });
   });
 </script>
 
-<div
-  bind:clientWidth={width}
-  class="flex flex-1 min-w-0 min-h-0 w-full h-full overflow-hidden"
+<PaneWorkspace
+  bind:this={workspace}
+  scope="connections"
+  store={panes}
+  leftTitle="Connections"
+  rightTitle={inspector ? "Inspector" : undefined}
+  minCenter={600}
 >
-  <Pane
-    scope="connections"
-    title="Connections"
-    side="left"
-    width={fit.leftWidth}
-    {hidden}
-    onhide={() => toggle(true)}
-    onshow={() => toggle(false)}
-  >
+  {#snippet left()}
     <div class="flex-1 min-h-0 flex flex-col gap-3 p-3">
       <input
         type="search"
@@ -132,7 +106,7 @@
                   subtitle={ends}
                   href={connectionHref(projectId, entry.ref, scoped)}
                   onclick={() => {
-                    if (phone.current) mobileList = false;
+                    workspace.closeDrawer();
                   }}
                   selected={entry === selected}
                   testid="connection-card"
@@ -165,21 +139,11 @@
         {/if}
       </div>
     </div>
-  </Pane>
-  <Splitter
-    testid="connections-splitter-left"
-    panelName="connections"
-    value={fit.leftWidth}
-    max={fit.maxLeft}
-    {hidden}
-    onresize={resize}
-  />
-  <div
-    class="flex-1 min-w-0 min-h-0 overflow-hidden bg-base-200 {phone.current &&
-    mobileList
-      ? 'hidden'
-      : 'flex flex-col'}"
-  >
+  {/snippet}
+  {#snippet right()}
+    {@render inspector?.()}
+  {/snippet}
+  <div class="flex flex-col flex-1 min-h-0 min-w-0 overflow-hidden bg-base-200">
     {@render children()}
   </div>
-</div>
+</PaneWorkspace>

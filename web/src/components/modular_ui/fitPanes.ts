@@ -8,11 +8,16 @@ const RAIL = 28;
 // Use the actual space beside the app navigation, including on restore.
 // Only explicit drags persist widths. Limit both sides together, giving
 // spare space to the wider one if the other uses less than half its share.
-export function fitPanes(width: number, layout: PaneLayout, two: boolean) {
+export function fitPanes(
+  width: number,
+  layout: PaneLayout,
+  two: boolean,
+  center = CENTER,
+) {
   const available = width || Infinity;
   // Reserve room for tab labels in two-panel workspaces. A single
   // navigation list can be narrower.
-  const budget = available - CENTER - SPLITTER * (two ? 2 : 1);
+  const budget = available - center - SPLITTER * (two ? 2 : 1);
   if (budget < (two ? 2 * 280 : 240)) {
     const drawer = Math.max(0, Math.min(360, available - RAIL));
     return {
