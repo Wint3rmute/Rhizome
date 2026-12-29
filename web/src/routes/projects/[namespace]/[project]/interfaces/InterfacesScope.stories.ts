@@ -113,7 +113,9 @@ export const Chapters: Story = {
     );
 
     await user.type(input, "esc");
-    await user.click(canvas.getAllByRole("option", { name: /drone\/esc/ })[0]);
+    await user.click(
+      await canvas.findByRole("option", { name: /^drone\/esc\b/ }),
+    );
     await waitFor(() =>
       expect(canvas.getAllByTestId("scope-chip")).toHaveLength(2),
     );
@@ -138,7 +140,7 @@ export const Chapters: Story = {
 
     await user.type(input, "frame");
     await user.click(
-      canvas.getAllByRole("option", { name: /drone\/frame/ })[0],
+      await canvas.findByRole("option", { name: /^drone\/frame\b/ }),
     );
     await waitFor(() =>
       expect(canvas.getAllByTestId("interface-section")).toHaveLength(1),

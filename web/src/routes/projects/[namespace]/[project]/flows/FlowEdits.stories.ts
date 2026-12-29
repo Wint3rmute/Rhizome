@@ -107,7 +107,7 @@ export const ListMenu: Story = {
     copied.mockRestore();
 
     await user.click(more());
-    await user.click(list.getByRole("button", { name: "Delete", exact: true }));
+    await user.click(list.getByRole("button", { name: "Delete" }));
     await user.click(await canvas.findByTestId("delete-flow-confirm"));
     await waitFor(() =>
       expect(
@@ -138,7 +138,6 @@ export const BrokenReferences: Story = {
     await user.click(
       within(canvas.getByTestId("flow-view-options")).getByRole("option", {
         name: "ground-control",
-        exact: true,
       }),
     );
     await waitFor(() =>
