@@ -8,6 +8,7 @@
 
 ### Fix
 
+- **web**: preserve connection selection and panel preferences through edits
 - **web**: handle pending scroll events when leaving Connections
 - **web**: point the New Connection dialog's arrow the way the canvas will draw it
 - **cli**: say why `rhizome render` can't make a PNG instead of calling it too large
