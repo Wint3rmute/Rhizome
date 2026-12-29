@@ -58,10 +58,6 @@ export async function onAppDialog(
   );
 }
 
-export async function offAppDialog(page: Page): Promise<void> {
-  await page.removeLocatorHandler(appDialog(page));
-}
-
 /** The id of the project the page shows: `<namespace>/<slug>` from its URL. */
 export function projectIdFromUrl(page: Page): string {
   const [namespace, slug] = new URL(page.url()).pathname.split("/").slice(2, 4);

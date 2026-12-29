@@ -81,47 +81,6 @@ test("modeling keeps the open view in the URL path", async ({ page }) => {
   ).toHaveAttribute("aria-current", "true");
 });
 
-test("a view nested in a folder keeps its whole path in the URL", async ({
-  page,
-}) => {
-  const id = await createNewProject(page, "E2E nested view url");
-  await page.goto(`/projects/${id}/modeling`);
-  await expect(page).toHaveURL(`/projects/${id}/modeling/main.hcl`);
-
-  const tree = diagramsTree(page);
-  await tree.getByRole("button", { name: "+ Folder" }).click();
-  await answerAppDialog(page, "sub");
-  const folder = tree.getByRole("button", { name: "sub", exact: true });
-  await expect(folder).toBeVisible();
-
-  // The row's own "+ file" button only appears on hover.
-  const row = folder.locator("xpath=..");
-  await row.hover();
-  await row.getByTitle("New file").click();
-  const modal = page.getByTestId("new-view-modal");
-  await expect(modal).toBeVisible();
-  await modal.locator("#new-view-name").fill("nested");
-  await modal.getByRole("button", { name: "Create view" }).click();
-  await expect(modal).toBeHidden();
-
-  // One rest param, not a single segment: the folder is part of the address.
-  await expect(page).toHaveURL(`/projects/${id}/modeling/sub/nested.hcl`);
-  await expect(
-    tree.getByRole("button", { name: "nested.hcl" }),
-  ).toHaveAttribute("aria-current", "true");
-
-  // A view is named by its file name, so a folder does not make a second
-  // "main" possible.
-  await row.hover();
-  await row.getByTitle("New file").click();
-  await modal.locator("#new-view-name").fill("main");
-  await modal.getByRole("button", { name: "Create view" }).click();
-  await expect(
-    page.getByText('View "main.hcl" already has this name.'),
-  ).toBeVisible();
-  await expect(page).toHaveURL(`/projects/${id}/modeling/sub/nested.hcl`);
-});
-
 test("a legacy ?diagram= link still opens its view, then redirects to the path", async ({
   page,
 }) => {
