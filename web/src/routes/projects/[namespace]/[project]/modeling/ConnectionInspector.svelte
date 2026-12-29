@@ -1,6 +1,7 @@
 <script lang="ts">
   import type { Snippet } from "svelte";
   import type { Occurrence } from "../connections/breakdown";
+  import { dialogState } from "../../../../../DialogState.svelte";
   import RealizationTimeline from "../connections/RealizationTimeline.svelte";
   import ComponentIcon from "../../../../../components/ComponentIcon.svelte";
   import EntityHeader from "../../../../../components/EntityHeader.svelte";
@@ -278,6 +279,23 @@
     });
   }
 
+  async function confirmHopRemoval(ref: ConnectionRef): Promise<void> {
+    const parent = connectionRefKey(connection.ref);
+    const consequence =
+      realizedRows.length === 1
+        ? "This will leave the connection incomplete."
+        : "This may leave a gap in the route.";
+    const confirmed = await dialogState.confirm({
+      title: "Remove hop?",
+      message: `Remove “${refPath(ref)}” from the realization of “${refPath(connection.ref)}”? ${consequence} Both connections will remain in the model.`,
+      confirmLabel: "Remove hop",
+      danger: true,
+    });
+    if (confirmed && !readonly && connectionRefKey(connection.ref) === parent) {
+      removeRealization(connectionRefKey(ref));
+    }
+  }
+
   function removeRealization(key: string): void {
     onupdate({
       realized_by: connection.realized_by.filter(
@@ -462,7 +480,7 @@
           preview={previewHop}
           details={inspectHop ? undefined : rowDetails}
           select={inspectHop}
-          remove={(node) => removeRealization(connectionRefKey(node.entry.ref))}
+          remove={(node) => void confirmHopRemoval(node.entry.ref)}
         />
       {/key}
     {/if}

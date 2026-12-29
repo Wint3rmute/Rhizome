@@ -78,16 +78,16 @@ export const SharedUplinks: Story = {
     await userEvent.click(
       diagram.getByRole("button", { name: /thinkcentre-wan/ }),
     );
-    await canvas.findByText("Hop 3");
+    await within(canvas.getByTestId("realized-by-list")).findByText("3");
     const rows = canvas.getAllByTestId("realized-by-row");
     await expect(rows).toHaveLength(3);
     await expect(rows[0]).toHaveTextContent(
-      /Hop 1.*ethernet.*thinkcentre.*router/,
+      /^1.*ethernet.*thinkcentre.*router/,
     );
     await expect(rows[1]).toHaveTextContent(
-      /Hop 2.*home-uplink.*router.*internet/,
+      /^2.*home-uplink.*router.*internet/,
     );
-    await expect(rows[2]).toHaveTextContent(/Hop 3.*ovh-uplink.*internet.*ovh/);
+    await expect(rows[2]).toHaveTextContent(/^3.*ovh-uplink.*internet.*ovh/);
     const hop = rows[1];
     if (!hop) throw new Error("Missing second hop");
     await userEvent.click(
@@ -140,7 +140,7 @@ export const SharedUplinks: Story = {
     await userEvent.click(
       diagram.getByRole("button", { name: /thinkcentre-wan/ }),
     );
-    await canvas.findByText("Hop 3");
+    await within(canvas.getByTestId("realized-by-list")).findByText("3");
   },
 };
 
