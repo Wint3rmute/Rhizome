@@ -335,6 +335,93 @@ export function snapPortSpot(
   };
 }
 
+/** One end of a dragged connection: where its port is, on which box. */
+export interface DraggedEnd {
+  box: Box;
+  side: ConnectionSide;
+  at: { x: number; y: number };
+  /** Other connections use the port too, so it stays where it is. */
+  fixed: boolean;
+}
+
+// Where the ports of a connection go while its line is dragged from `start` to
+// `pointer`: level with each other where their sides allow it, so that the line
+// is straight. `null` is a port that stays.
+export function dragConnection(
+  a: DraggedEnd,
+  b: DraggedEnd,
+  start: { x: number; y: number },
+  pointer: { x: number; y: number },
+  snap: (value: number) => number,
+): [PortSpot | null, PortSpot | null] {
+  const fixed = a.fixed !== b.fixed ? (a.fixed ? a : b) : null;
+  const axis = slideAxis(a.side);
+  let to: (end: DraggedEnd) => number;
+
+  if (axis !== slideAxis(b.side)) {
+    // Around one corner: each port follows the pointer along its own side.
+    to = (end) => snap(pointer[slideAxis(end.side)]);
+  } else if (
+    a.side === b.side &&
+    !boxContains(a.box, b.box) &&
+    !boxContains(b.box, a.box)
+  ) {
+    // A level line would cut through a box: both move by the same distance.
+    let delta = snap(a.at[axis] + pointer[axis] - start[axis]) - a.at[axis];
+    for (const end of [a, b].filter((end) => end !== fixed)) {
+      const [low, high] = slideRange(end);
+      delta = clamp(delta, low - end.at[axis], high - end.at[axis]);
+    }
+    to = (end) => end.at[axis] + delta;
+  } else {
+    const [lowA, highA] = slideRange(a);
+    const [lowB, highB] = slideRange(b);
+    const low = Math.max(lowA, lowB);
+    const high = Math.min(highA, highB);
+    const level = fixed ? fixed.at[axis] : snap(pointer[axis]);
+    // Without any overlap, each port goes as near to the other as it can.
+    to =
+      low <= high
+        ? () => clamp(level, low, high)
+        : (end) => (fixed ? level : end === a ? lowB : lowA);
+  }
+
+  const spot = (end: DraggedEnd): PortSpot | null => {
+    if (end === fixed) return null;
+    const [origin, length] = sideSpan(end);
+    const [low, high] = slideRange(end);
+    return {
+      side: end.side,
+      offset: clampOffset((clamp(to(end), low, high) - origin) / length),
+    };
+  };
+  return [spot(a), spot(b)];
+}
+
+function slideAxis(side: ConnectionSide): "x" | "y" {
+  return side === "left" || side === "right" ? "y" : "x";
+}
+
+/** Where the side of a port starts and how long it is, along that side. */
+function sideSpan({ box, side }: DraggedEnd): [number, number] {
+  return slideAxis(side) === "y"
+    ? [box.y, Math.max(1, box.height)]
+    : [box.x, Math.max(1, box.width)];
+}
+
+/** How far a port can slide along its side. */
+function slideRange(end: DraggedEnd): [number, number] {
+  const [origin, length] = sideSpan(end);
+  return [
+    origin + PORT_CORNER_INSET * length,
+    origin + (1 - PORT_CORNER_INSET) * length,
+  ];
+}
+
+function clamp(value: number, low: number, high: number): number {
+  return Math.min(high, Math.max(low, value));
+}
+
 // Re-expresses placed port spots after a node resize so every dot keeps its
 // world coordinate along its side: resizing a node no longer stretches a
 // hand-made port layout. A dot on a side that moves rides along with it
