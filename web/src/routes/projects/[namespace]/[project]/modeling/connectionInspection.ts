@@ -28,6 +28,20 @@ export function connectionInspection(
   const fromComponent = componentData.get(fromKey);
   const toComponent = componentData.get(toKey);
 
+  // Port edits apply to all instances of the definition. Count a connection
+  // only once even if both endpoints use this same port.
+  function otherUses(key: string, label: string | undefined) {
+    const owner = (path: string) => componentData.get(path)?.source ?? path;
+    const uses = (path: string, port: string | undefined) =>
+      label !== undefined && port === label && owner(path) === owner(key);
+    return allConnectionData.filter(
+      (c) =>
+        (c.ref.scopePath !== connection.ref.scopePath ||
+          c.ref.label !== connection.ref.label) &&
+        (uses(c.from, c.from_port) || uses(c.to, c.to_port)),
+    ).length;
+  }
+
   const protocols = protocolDataList(model);
   const protocol =
     connection.protocol === undefined
@@ -75,6 +89,10 @@ export function connectionInspection(
     toIcon: toComponent?.icon ?? undefined,
     fromKey,
     toKey,
+    portUses: {
+      from: otherUses(fromKey, connection.from_port),
+      to: otherUses(toKey, connection.to_port),
+    },
     fromPorts: fromComponent?.ports ?? [],
     toPorts: toComponent?.ports ?? [],
     sharedWithCopies: !systemLabels.has(connection.ref.scopePath),

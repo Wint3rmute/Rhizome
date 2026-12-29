@@ -59,6 +59,8 @@ export interface ConnectionRef {
 // The subset of a connection's fields the inspector edits. `undefined` leaves
 // a field untouched; `realized_by` is a full replacement list, like `ports`.
 export interface ConnectionPatch {
+  from_port?: ConnectPort | undefined;
+  to_port?: ConnectPort | undefined;
   full_name?: string | undefined;
   tags?: string[] | undefined;
   level?: number | undefined;

@@ -27,7 +27,7 @@
   import { builtin } from "../../../../../iconHelper";
   import { nameProblem } from "../../../../../modelNames";
   import TagInput from "../../../../../components/TagInput.svelte";
-  import PortEditor from "./PortEditor.svelte";
+  import EndpointPort from "./EndpointPort.svelte";
 
   /** Which end of the connection a port edit is for. */
   type ConnectionEnd = "from" | "to";
@@ -47,10 +47,7 @@
     /** Lucide icon names of the endpoint components, drawn before the labels. */
     fromIcon?: string | undefined;
     toIcon?: string | undefined;
-    /**
-     * Every port of the component at each end. The connection's own port is
-     * edited in place; the others are the names it may not take.
-     */
+    portUses?: Record<ConnectionEnd, number>;
     fromPorts?: readonly PortData[];
     toPorts?: readonly PortData[];
     /**
@@ -117,6 +114,7 @@
     toLabel,
     fromIcon = undefined,
     toIcon = undefined,
+    portUses = { from: 0, to: 0 },
     fromPorts = [],
     toPorts = [],
     onupdateport = undefined,
@@ -299,31 +297,26 @@
 
   const reverseIcon = builtin("arrow-down-up");
 
-  // Each end as the inspector draws it: the component, and the port the
-  // connection ends on (`port` undefined when the component does not declare
-  // it, `portLabel` undefined when the connection ends on the component
-  // itself).
-  let ends = $derived(
-    (
-      [
-        ["from", "From", fromLabel, fromIcon, connection.from_port, fromPorts],
-        ["to", "To", toLabel, toIcon, connection.to_port, toPorts],
-      ] as const
-    ).map(([end, heading, label, icon, portLabel, ports]) => ({
-      end,
-      heading,
-      label,
-      icon,
-      portLabel,
-      port:
-        portLabel === undefined
-          ? undefined
-          : ports.find((port) => port.label === portLabel),
-      siblingLabels: ports
-        .map((port) => port.label)
-        .filter((other) => other !== portLabel),
-    })),
-  );
+  let ends = $derived([
+    {
+      end: "from",
+      heading: "From",
+      label: fromLabel,
+      icon: fromIcon,
+      ports: fromPorts,
+      selected: connection.from_port,
+      peer: toPorts.find((p) => p.label === connection.to_port),
+    },
+    {
+      end: "to",
+      heading: "To",
+      label: toLabel,
+      icon: toIcon,
+      ports: toPorts,
+      selected: connection.to_port,
+      peer: fromPorts.find((p) => p.label === connection.from_port),
+    },
+  ] as const);
 
   let roleSummary = $derived(
     protocol === undefined || protocol.roles.length === 0
@@ -560,28 +553,30 @@
               {e.label}
             </span>
           </div>
-          {#if e.port !== undefined}
-            {const port = $derived(e.port)}
-            <PortEditor
-              {port}
-              siblingLabels={e.siblingLabels}
-              readonly={readonly || onupdateport === undefined}
-              onupdate={(patch) => onupdateport?.(e.end, port.label, patch)}
-              onrename={(newLabel) =>
-                onrenameport?.(e.end, port.label, newLabel)}
-              ondelete={() => {}}
-              deleteDisabledReason="This connection ends on the port. Delete the connection first."
+          {#key JSON.stringify([connection.ref, e.selected])}
+            <EndpointPort
+              heading={e.heading}
+              ports={e.ports}
+              selected={e.selected}
+              peerProtocol={connection.isDelegation
+                ? undefined
+                : e.peer?.protocol}
+              outer={!!connection.isDelegation &&
+                connection[e.end] === connection.ref.scopePath}
+              otherUses={portUses[e.end]}
+              {readonly}
+              onconnect={(spec) =>
+                onupdate(
+                  e.end === "from" ? { from_port: spec } : { to_port: spec },
+                )}
+              onupdate={onupdateport
+                ? (label, patch) => onupdateport?.(e.end, label, patch)
+                : undefined}
+              onrename={onrenameport
+                ? (label, name) => onrenameport?.(e.end, label, name)
+                : undefined}
             />
-          {:else if e.portLabel !== undefined}
-            <p class="text-muted">
-              Port <span class="font-mono font-semibold">{e.portLabel}</span> is
-              not declared on <span class="font-mono">{e.label}</span>.
-            </p>
-          {:else}
-            <p class="text-muted">
-              Ends on the component itself, not on one of its ports.
-            </p>
-          {/if}
+          {/key}
         </div>
       {/each}
     </div>

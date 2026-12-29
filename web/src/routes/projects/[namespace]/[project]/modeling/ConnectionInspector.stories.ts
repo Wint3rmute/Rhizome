@@ -262,6 +262,7 @@ export const ReverseDirection: Story = {
 export const EditEndpointPorts: Story = {
   tags: ["no-vrt"],
   args: {
+    onupdate: fn(),
     onupdateport: fn(),
     onrenameport: fn(),
   },
@@ -275,6 +276,14 @@ export const EditEndpointPorts: Story = {
     await expect(
       canvas.getByTestId("connection-to-component"),
     ).toHaveTextContent("bank-b");
+    await userEvent.selectOptions(from.getByLabelText("From port"), "web");
+    await expect(args.onupdate).toHaveBeenCalledWith({
+      from_port: { existing: "web" },
+    });
+    await expect(args.onrenameport).not.toHaveBeenCalled();
+    await expect(args.onupdateport).not.toHaveBeenCalled();
+    await userEvent.click(from.getByText("Edit port properties"));
+    await userEvent.click(to.getByText("Edit port properties"));
     // Only the port the connection ends on, not every port of the component.
     await expect(from.getAllByLabelText("Port name")).toHaveLength(1);
     await expect(from.getByLabelText("Port name")).toHaveValue("pay");
@@ -311,8 +320,8 @@ export const EditEndpointPorts: Story = {
     );
 
     await expect(
-      from.getByRole("button", { name: "Delete port" }),
-    ).toBeDisabled();
+      from.queryByRole("button", { name: "Delete port" }),
+    ).toBeNull();
   },
 };
 
@@ -345,6 +354,7 @@ export const Readonly: Story = {
       canvas.getByRole("button", { name: "Reverse direction" }),
     ).toBeDisabled();
     await expect(canvas.getByLabelText(/add realization/i)).toBeDisabled();
+    await expect(canvas.getByLabelText("From port")).toBeDisabled();
     for (const name of canvas.getAllByLabelText("Port name")) {
       await expect(name).toBeDisabled();
     }

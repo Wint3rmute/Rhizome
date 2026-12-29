@@ -320,6 +320,16 @@ loses focus. Escape puts the current name back.
   that drops a port a connection ends on is refused with E000 naming the
   connection, instead of the resolver's bare "has no port" error.
 
+### Changing a connection endpoint
+
+In Modeling and Connections, each endpoint's Port selector changes only that
+end of the selected connection declaration. It keeps the component path and
+leaves the old port intact. A different protocol is flagged but selectable,
+so both ends can be changed in sequence. Creating and selecting a new port
+is one undoable `update_connection` edit (`from_port` or `to_port`).
+Edit port properties opens the definition editor. Its Port ID field renames
+the port across all instances and connections.
+
 ### Renaming a connection
 
 The name at the top of the Connection Inspector is an input that renames the

@@ -20,7 +20,7 @@
     onupdate: (patch: Partial<PortData>) => void;
     /** Renames the port, called only with a name that passed validation. */
     onrename: (newLabel: string) => void;
-    ondelete: () => void;
+    ondelete?: () => void;
     /**
      * Why the port cannot be deleted here. The delete button stays, disabled,
      * with this as its tooltip.
@@ -82,9 +82,11 @@
   disabled={readonly}
   data-testid="port-editor"
 >
+  {#if !ondelete}<FieldLabel for="{uid}-name">Port ID</FieldLabel>{/if}
   <div class="flex items-center gap-2">
     <input
       type="text"
+      id="{uid}-name"
       value={port.label}
       onchange={(e) => commitName(e.currentTarget)}
       onkeydown={(e) => {
@@ -109,17 +111,19 @@
         proxy
       </span>
     {/if}
-    <!-- A disabled button shows no tooltip, so the reason sits on a wrapper. -->
-    <span class="shrink-0" title={deleteDisabledReason ?? "Delete port"}>
-      <button
-        onclick={() => ondelete()}
-        class="btn btn-sm btn-ghost btn-square text-error-ink"
-        aria-label="Delete port"
-        disabled={deleteDisabledReason !== undefined}
-      >
-        <Icon icon={closeIcon} class="h-3.5 w-3.5" />
-      </button>
-    </span>
+    {#if ondelete}
+      <!-- A disabled button shows no tooltip, so the reason sits on a wrapper. -->
+      <span class="shrink-0" title={deleteDisabledReason ?? "Delete port"}>
+        <button
+          onclick={ondelete}
+          class="btn btn-sm btn-ghost btn-square text-error-ink"
+          aria-label="Delete port"
+          disabled={deleteDisabledReason !== undefined}
+        >
+          <Icon icon={closeIcon} class="h-3.5 w-3.5" />
+        </button>
+      </span>
+    {/if}
   </div>
   {#if nameError !== null}
     <FieldError data-testid="port-name-error">{nameError}</FieldError>

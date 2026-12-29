@@ -331,6 +331,12 @@ pub struct PatchJson {
 #[derive(Debug, Clone, Default, Deserialize, Serialize, PartialEq, Eq)]
 #[serde(deny_unknown_fields)]
 pub struct ConnectionPatch {
+    /// Reassign the source port on the same component.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub from_port: Option<PortSpec>,
+    /// Reassign the destination port on the same component.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub to_port: Option<PortSpec>,
     /// Full official name, expanding abbreviations.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub full_name: Option<String>,
@@ -1699,6 +1705,35 @@ fn definition_by_label<'a>(model: &'a Model, label: &str) -> Option<&'a Componen
         .find(|definition| definition.label == label)
 }
 
+/// Resolve the current endpoints before changing either. New ports belong to
+/// their component definitions even when the path points through an instance.
+fn attach_endpoint_ports(
+    raw: &mut RawFile,
+    decl: &str,
+    label: &str,
+    patch: &ConnectionPatch,
+) -> Result<(), MutationError> {
+    let invalid =
+        || MutationError::InvalidInput(format!("cannot resolve endpoints of connection `{label}`"));
+    let (model, _) = resolve::resolve(raw.clone()).map_err(|_| invalid())?;
+    let connection = model
+        .connections
+        .iter()
+        .find(|c| c.decl == decl && c.label == label)
+        .ok_or_else(invalid)?;
+    for (spec, endpoint) in [
+        (&patch.from_port, &connection.from),
+        (&patch.to_port, &connection.to),
+    ] {
+        if let Some(spec) = spec {
+            let (owner, _) = endpoint_port_target(&model, endpoint).ok_or_else(invalid)?;
+            let index = find_definition(raw, &owner).ok_or_else(invalid)?;
+            connect::attach_port(raw, index, spec)?;
+        }
+    }
+    Ok(())
+}
+
 /// Patch the connection `label` declared in `scope_path`. A guard miss (unknown
 /// scope or label) is a refusal without an error.
 fn update_connection(
@@ -1707,9 +1742,17 @@ fn update_connection(
     label: &str,
     patch: &ConnectionPatch,
 ) -> Result<ApplyOutcome, MutationError> {
-    let Some(scope) = resolve_scope_or_idle(raw, scope_path) else {
+    let Some((scope, owner)) = connection_in_scope(raw, scope_path, label) else {
         return Ok(idle());
     };
+    if patch.from_port.is_some() || patch.to_port.is_some() {
+        let kind = if matches!(scope, Scope::System(_)) {
+            "system"
+        } else {
+            "component"
+        };
+        attach_endpoint_ports(raw, &format!("{kind}:{owner}"), label, patch)?;
+    }
     let realized_by = patch
         .realized_by
         .as_deref()
@@ -1718,6 +1761,23 @@ fn update_connection(
     let Some(connection) = connections.iter_mut().find(|c| c.label == label) else {
         return Ok(idle());
     };
+    // Preserve the exact component path, including delegation and absolute paths.
+    for (path, spec) in [
+        (&mut connection.inner.from, &patch.from_port),
+        (&mut connection.inner.to, &patch.to_port),
+    ] {
+        if let Some(spec) = spec {
+            let (prefix, _) = path
+                .as_deref()
+                .and_then(|p| p.rsplit_once('/'))
+                .ok_or_else(|| {
+                    MutationError::InvalidInput(format!(
+                        "missing endpoint path on connection `{label}`"
+                    ))
+                })?;
+            *path = Some(format!("{prefix}/{}", spec.label()));
+        }
+    }
     if let Some(full_name) = &patch.full_name {
         connection.inner.full_name = non_empty(full_name);
     }
@@ -3360,6 +3420,34 @@ system "banking" {
 "#;
 
     #[test]
+    fn reassign_endpoints_keeps_other_users_of_the_port() {
+        let content = TWO_LINKS.replace(r#"port "p" {}"#, "port \"p\" {}\n  port \"q\" {}");
+        let result = mutate_op(
+            &content,
+            r#"{"kind":"update_connection","scopePath":"banking","label":"tls",
+            "patch":{"from_port":{"existing":"q"},"to_port":{"new":{"label":"r"}}}}"#,
+        )
+        .expect("ok");
+        let hcl = result.hcl.expect("hcl");
+        assert_eq!(hcl.matches("ext/p").count(), 2);
+        assert!(hcl.contains("ext/q") && hcl.contains("ext/r"), "{hcl}");
+        assert!(hcl.contains(r#"port "r""#));
+        assert_eq!(result.actions.len(), 1);
+    }
+
+    #[test]
+    fn reassign_refuses_unknown_port() {
+        assert!(
+            mutate_op(
+                TWO_LINKS,
+                r#"{"kind":"update_connection","scopePath":"banking","label":"tls",
+            "patch":{"from_port":{"existing":"q"}}}"#
+            )
+            .is_err()
+        );
+    }
+
+    #[test]
     fn full_name_tags_and_level_are_patched() {
         let result = mutate_op(
             TWO_LINKS,
@@ -3381,7 +3469,7 @@ system "banking" {
                     full_name: Some("Transport layer".to_owned()),
                     tags: Some(vec!["secure".to_owned()]),
                     level: Some(2),
-                    realized_by: None,
+                    ..Default::default()
                 },
             }]
         );
