@@ -43,7 +43,7 @@
   let treeSystems = $derived(
     systems.map((system, i) => ({
       label: system.label,
-      icon: raw?.systems?.[i]?.icon,
+      icon: raw?.systems[i]?.icon ?? undefined,
     })),
   );
   let treeComponents = $derived(

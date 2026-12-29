@@ -212,10 +212,10 @@
           tags: c.tags ?? [],
           level: c.level ?? 1,
           leaf: c.leaf ?? false,
-          icon: c.icon,
-          color: c.color,
-          border: c.border,
-          font: c.font,
+          icon: c.icon ?? undefined,
+          color: c.color ?? undefined,
+          border: c.border ?? undefined,
+          font: c.font ?? undefined,
           children: (c.children ?? []).map((child: number) => build(child)),
           ports: (c.ports ?? []).map((pid: number) => {
             const p = rawPorts[pid];
@@ -274,8 +274,8 @@
   let systems = $derived.by<InventorySystem[]>(() =>
     (raw?.systems ?? []).map((s) => ({
       label: s.label,
-      full_name: s.full_name ?? "",
-      icon: s.icon,
+      full_name: s.full_name,
+      icon: s.icon ?? undefined,
       tags: s.tags ?? [],
     })),
   );

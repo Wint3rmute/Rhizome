@@ -1,7 +1,7 @@
+import type { Model } from "rhizome";
 import type { ModelJS } from "rhizome";
 import {
   type ComponentData,
-  type RawModelPayload,
   type ConnectionData,
   protocolDataList,
   protocolUnresolvedReason,
@@ -12,7 +12,7 @@ import {
 // Use a scoped model reference even when no diagram draws this connection.
 export function connectionInspection(
   model: ModelJS | undefined,
-  raw: RawModelPayload | undefined,
+  raw: Model | undefined,
   componentData: ReadonlyMap<string, ComponentData>,
   allConnectionData: readonly ConnectionData[],
   connection: ConnectionData,

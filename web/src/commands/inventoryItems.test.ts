@@ -3,7 +3,7 @@ import {
   createPaletteIndex,
   paletteRows,
 } from "../components/palette/commandPalette";
-import type { RawModelPayload } from "../modelView";
+import type { Model } from "rhizome";
 import {
   INVENTORY_GROUP,
   inventoryEntities,
@@ -15,7 +15,10 @@ import {
 // addressed through those indices. Shaped after the drone example, which has
 // 13 definitions plus instances and a system that must be offered too —
 // while instances must NOT be (see inventoryEntities above).
-const MODEL: RawModelPayload = {
+// Only the parts these rows read: the rest of a model does not matter here.
+const partial = (model: object) => model as Model;
+
+const MODEL = partial({
   systems: [
     {
       label: "demo-system",
@@ -33,14 +36,24 @@ const MODEL: RawModelPayload = {
       tags: ["power"],
     },
     // A colour but no icon: drawn as the placeholder, in that colour.
-    { label: "flight-controller", full_name: "Flies the thing", color: "red" },
-    { label: "barometer", full_name: "Reads the world", icon: "gauge" },
+    {
+      label: "flight-controller",
+      full_name: "Flies the thing",
+      color: "red",
+      tags: [],
+    },
+    {
+      label: "barometer",
+      full_name: "Reads the world",
+      icon: "gauge",
+      tags: [],
+    },
     // An instance, addressed by its source — not a definition.
     { label: "barometer", source: "barometer", parent: { Component: 1 } },
     { label: "quadcopter", parent: { System: 0 } },
   ],
   definitions: [0, 1, 2],
-};
+});
 
 describe("inventoryEntities", () => {
   it("lists the top-level definitions followed by the systems, not instances", () => {
@@ -88,9 +101,10 @@ describe("inventoryEntities", () => {
       // A system takes an icon too.
       "plane",
     ]);
-    expect(inventoryEntities({ systems: [{ label: "bare" }] })[0]?.icon).toBe(
-      "",
-    );
+    expect(
+      inventoryEntities(partial({ systems: [{ label: "bare", tags: [] }] }))[0]
+        ?.icon,
+    ).toBe("");
   });
 
   it("carries the model colour off the definition, and none for a system", () => {
@@ -115,17 +129,19 @@ describe("inventoryEntities", () => {
 
   it("yields nothing for a model that failed to compile", () => {
     expect(inventoryEntities(undefined)).toEqual([]);
-    expect(inventoryEntities({})).toEqual([]);
+    expect(inventoryEntities(partial({}))).toEqual([]);
   });
 
   it("skips a definition index the arena does not answer for", () => {
     // A dangling index should not become a row labelled "#3" that opens
     // nothing; there is simply no such entity to go to.
     expect(
-      inventoryEntities({
-        components: [{ label: "battery" }],
-        definitions: [0, 7],
-      }).map((e) => e.label),
+      inventoryEntities(
+        partial({
+          components: [{ label: "battery", tags: [] }],
+          definitions: [0, 7],
+        }),
+      ).map((e) => e.label),
     ).toEqual(["battery"]);
   });
 

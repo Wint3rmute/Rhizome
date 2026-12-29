@@ -551,7 +551,10 @@ impl ModelJS {
     /// # Errors
     /// Returns an error if `view` is not a view definition.
     #[wasm_bindgen(unchecked_return_type = "Scene")]
-    pub fn view_scene(&self, view: JsValue) -> Result<JsValue, JsError> {
+    pub fn view_scene(
+        &self,
+        #[wasm_bindgen(unchecked_param_type = "ViewDefinition")] view: JsValue,
+    ) -> Result<JsValue, JsError> {
         to_js(&Scene::of_view(&self.inner, &view_from(view)?))
     }
 
@@ -560,7 +563,10 @@ impl ModelJS {
     /// # Errors
     /// Returns an error if `view` is not a view definition.
     #[wasm_bindgen(unchecked_return_type = "ViewConnection[]")]
-    pub fn view_connections(&self, view: JsValue) -> Result<JsValue, JsError> {
+    pub fn view_connections(
+        &self,
+        #[wasm_bindgen(unchecked_param_type = "ViewDefinition")] view: JsValue,
+    ) -> Result<JsValue, JsError> {
         to_js(&ViewScope::new(&self.inner, &view_from(view)?).connections())
     }
 
@@ -637,8 +643,9 @@ impl ModelJS {
     /// # Errors
     ///
     /// Returns a `JsError` if serialization fails.
+    #[wasm_bindgen(unchecked_return_type = "Model")]
     pub fn to_js(&self) -> Result<JsValue, JsError> {
-        Ok(serde_wasm_bindgen::to_value(&self.inner)?)
+        to_js(&self.inner)
     }
 }
 
@@ -832,7 +839,9 @@ pub fn flow_steps_using(hcl: &str, label: &str, targets: JsValue) -> Result<JsVa
 ///
 /// Returns a `JsError` if the JS value does not match the `ViewDefinition` schema.
 #[wasm_bindgen]
-pub fn serialize_views(views: JsValue) -> Result<String, JsError> {
+pub fn serialize_views(
+    #[wasm_bindgen(unchecked_param_type = "ViewDefinition[]")] views: JsValue,
+) -> Result<String, JsError> {
     let views: Vec<rhizome_core::ViewDefinition> = serde_wasm_bindgen::from_value(views)?;
     Ok(rhizome_core::serialize_views(&views))
 }
@@ -842,11 +851,11 @@ pub fn serialize_views(views: JsValue) -> Result<String, JsError> {
 /// # Errors
 ///
 /// Returns a `JsError` if the HCL is invalid or serialization fails.
-#[wasm_bindgen]
+#[wasm_bindgen(unchecked_return_type = "ViewDefinition[]")]
 pub fn parse_views(hcl: &str) -> Result<JsValue, JsError> {
     let views = rhizome_core::parse_views(hcl)
         .map_err(|e| JsError::new(&format!("failed to parse views HCL: {e}")))?;
-    Ok(serde_wasm_bindgen::to_value(&views)?)
+    to_js(&views)
 }
 
 /// Canonical text of one Flow file (`flows/<id>.hcl`).

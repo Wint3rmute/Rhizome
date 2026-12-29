@@ -8,7 +8,7 @@
 // `/inventory/<label>` against both lists and switches to the tab holding
 // the match, so a system row lands exactly where it says.
 import type { PaletteItem } from "../components/palette/commandPalette";
-import type { RawModelPayload } from "../modelView";
+import type { Model } from "rhizome";
 
 export const INVENTORY_GROUP = "Inventory";
 
@@ -30,9 +30,7 @@ export interface InventoryEntity {
 }
 
 /** The model's top-level definitions followed by its systems, in model order. */
-export function inventoryEntities(
-  raw: RawModelPayload | undefined,
-): InventoryEntity[] {
+export function inventoryEntities(raw: Model | undefined): InventoryEntity[] {
   const components = raw?.components ?? [];
   const entities: InventoryEntity[] = [];
   for (const index of raw?.definitions ?? []) {
@@ -40,9 +38,9 @@ export function inventoryEntities(
     if (component === undefined) continue;
     entities.push({
       label: component.label,
-      fullName: component.full_name ?? "",
+      fullName: component.full_name,
       // Copied, so a row can never write back into the compiled model.
-      tags: [...(component.tags ?? [])],
+      tags: [...component.tags],
       kind: "component",
       icon: component.icon ?? "",
       color: component.color ?? "",
@@ -53,8 +51,8 @@ export function inventoryEntities(
   for (const system of raw?.systems ?? []) {
     entities.push({
       label: system.label,
-      fullName: system.full_name ?? "",
-      tags: [...(system.tags ?? [])],
+      fullName: system.full_name,
+      tags: [...system.tags],
       kind: "system",
       icon: system.icon ?? "",
       color: "",

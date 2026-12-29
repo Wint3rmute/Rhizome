@@ -92,7 +92,7 @@ export function flowViewOf(
 ): FlowView {
   const view = layoutToView(layout);
   return {
-    system: view.system,
+    system: view.system ?? "",
     scene: view_scene(model, view),
     connections: view_connections(model, view),
   };

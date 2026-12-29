@@ -278,7 +278,7 @@ describe("defaultViewPath", () => {
 describe("preferredViewSystem", () => {
   it("returns the system containing an instance of the definition", () => {
     const components = [
-      { source: undefined, parent: { System: 1 } },
+      { source: null, parent: { System: 1 } },
       { source: "motor", parent: { System: 1 } },
     ];
     expect(preferredViewSystem(components, ["a", "b"], "motor")).toBe("b");
@@ -287,7 +287,7 @@ describe("preferredViewSystem", () => {
   it("follows nested component parents up to the system", () => {
     const components = [
       { source: "motor", parent: { Component: 1 } },
-      { source: undefined, parent: { System: 0 } },
+      { source: null, parent: { System: 0 } },
     ];
     expect(preferredViewSystem(components, ["a"], "motor")).toBe("a");
   });
