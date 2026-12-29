@@ -8,6 +8,7 @@
 
 ### Fix
 
+- **web**: stop the save status flickering between saving and saved
 - **web**: keep the bottom bar's network status at one width
 - **web**: stop showing the last project in the tab title after leaving it
 - **web**: offer to remove a definition's own port when deleting its delegation
