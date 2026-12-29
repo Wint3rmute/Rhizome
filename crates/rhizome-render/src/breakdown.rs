@@ -2,12 +2,14 @@
 //! `realized_by`, what realizes those, and so on down (see "Connection
 //! breakdown" in `SPEC/frontend.md`).
 
+mod checks;
 mod frame;
 mod layout;
 #[cfg(test)]
 mod samples;
 mod sheet;
 
+pub use checks::{Check, Finding};
 pub use frame::{Area, Camera};
 pub use sheet::Sheet;
 
