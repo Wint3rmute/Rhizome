@@ -7,8 +7,7 @@ use std::collections::{HashMap, HashSet};
 use serde::Serialize;
 
 use crate::model::{
-    ComponentId, ComponentParent, Connection, ConnectionEndpoint, Model, NodeLayout, Port,
-    SystemId, ViewDefinition,
+    ComponentId, Connection, ConnectionEndpoint, Model, NodeLayout, Port, SystemId, ViewDefinition,
 };
 
 /// A view of a model: the components that it places, and the connections that
@@ -142,8 +141,8 @@ impl<'a> ViewScope<'a> {
     }
 
     /// The components around `component`, from the inside out.
-    pub fn ancestors(&self, component: ComponentId) -> impl Iterator<Item = ComponentId> {
-        std::iter::successors(self.parent(component), |parent| self.parent(*parent))
+    pub fn ancestors(&self, component: ComponentId) -> impl Iterator<Item = ComponentId> + 'a {
+        self.model.ancestors(component)
     }
 
     /// Whether a component is in the view's system.
@@ -152,9 +151,7 @@ impl<'a> ViewScope<'a> {
         let Some(system) = self.system else {
             return true;
         };
-        let root = self.ancestors(component).last().unwrap_or(component);
-        let parent = self.model.component(root).and_then(|root| root.parent);
-        matches!(parent, Some(ComponentParent::System(id)) if id == system)
+        self.model.system_of(component) == Some(system)
     }
 
     /// Whether the view hides a connection by name. It cannot hide a
@@ -209,13 +206,6 @@ impl<'a> ViewScope<'a> {
     #[must_use]
     pub fn is_inside(&self, inner: ComponentId, outer: ComponentId) -> bool {
         self.ancestors(inner).any(|ancestor| ancestor == outer)
-    }
-
-    fn parent(&self, component: ComponentId) -> Option<ComponentId> {
-        match self.model.component(component)?.parent {
-            Some(ComponentParent::Component(parent)) => Some(parent),
-            _ => None,
-        }
     }
 
     fn end(&self, endpoint: &ConnectionEndpoint) -> Option<ViewEnd<'a>> {

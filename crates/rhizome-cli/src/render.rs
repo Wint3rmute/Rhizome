@@ -7,8 +7,8 @@ use std::path::PathBuf;
 use anyhow::Context as _;
 use clap::{Args, ValueEnum};
 use rhizome_core::{
-    ComponentParent, Connection, ConnectionId, Diagnostic, DiagnosticCode, Model, Source,
-    ViewDefinition, is_view_source, parse_views,
+    Connection, ConnectionId, Diagnostic, DiagnosticCode, Model, Source, ViewDefinition,
+    is_view_source, parse_views,
 };
 use rhizome_render::{Breakdown, Drawing, Look, Picture, Scene, Theme};
 
@@ -234,12 +234,7 @@ fn connection(model: &Model, name: &str) -> anyhow::Result<ConnectionId> {
 
 /// Whether a connection is in a system, and not in a reusable component.
 fn is_placed(model: &Model, connection: &Connection) -> bool {
-    let parent = |id| model.component(id).and_then(|component| component.parent);
-    let mut current = parent(connection.from.component);
-    while let Some(ComponentParent::Component(id)) = current {
-        current = parent(id);
-    }
-    current.is_some()
+    model.system_of(connection.from.component).is_some()
 }
 
 /// The breakdown of a connection, as the web app shows it at first.

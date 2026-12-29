@@ -23,7 +23,7 @@ use std::fmt;
 
 use serde::{Deserialize, Serialize};
 
-use crate::model::{ComponentId, ComponentKind, ComponentParent, ConnectionEndpoint, Model};
+use crate::model::{ComponentId, ComponentKind, ConnectionEndpoint, Model};
 use crate::mutation::RenameEffect;
 use crate::{Source, compile, is_docs_source, is_view_source};
 
@@ -544,23 +544,11 @@ fn optional(value: Option<&str>) -> Value {
 /// Whether `id` sits inside an instance, so it is a copy of a definition's
 /// body.
 fn inside_instance(model: &Model, id: ComponentId) -> bool {
-    let mut current = model.component(id).and_then(|component| component.parent);
-    // A model's hierarchy is finite; the bound only guards a malformed one.
-    for _ in 0..=model.components.len() {
-        match current {
-            Some(ComponentParent::Component(parent)) => {
-                let Some(parent) = model.component(parent) else {
-                    return false;
-                };
-                if parent.kind == ComponentKind::Instance {
-                    return true;
-                }
-                current = parent.parent;
-            }
-            Some(ComponentParent::System(_)) | None => return false,
-        }
-    }
-    false
+    model.ancestors(id).any(|parent| {
+        model
+            .component(parent)
+            .is_some_and(|parent| parent.kind == ComponentKind::Instance)
+    })
 }
 
 /// One end of a connection as an attribute.
