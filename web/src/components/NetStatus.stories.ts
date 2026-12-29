@@ -18,6 +18,7 @@ const idle: NetActivitySnapshot = {
   requests: [],
   lastFailure: null,
   unsaved: [],
+  saving: false,
 };
 
 const connected: LiveStatusSnapshot = {
@@ -94,6 +95,7 @@ export const Saving: Story = {
       ...idle,
       count: 1,
       label: "Uploading…",
+      saving: true,
       requests: [{ label: "Uploading…", since: NOW - 100 }],
     },
   },

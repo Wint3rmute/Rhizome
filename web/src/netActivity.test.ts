@@ -4,6 +4,7 @@ import {
   ACTIVITY_INDICATOR_DELAY_MS,
   errorLabelForActiveLabel,
   isUploading,
+  SAVED_DELAY_MS,
   labelForRequest,
   NetActivityTracker,
   SLOW_SAVE_MS,
@@ -202,6 +203,27 @@ describe("NetActivityTracker", () => {
       visible: false,
       error: null,
     });
+  });
+
+  it("says saving until saves have been quiet for a while", async () => {
+    const tracker = new NetActivityTracker();
+    const save = () =>
+      tracker.track("https://x/api/projects/local/d/files", "PATCH", () =>
+        Promise.resolve(new Response("{}")),
+      );
+    await save();
+    await vi.advanceTimersByTimeAsync(SAVED_DELAY_MS - 1);
+    expect(tracker.snapshot().saving).toBe(true);
+    await save();
+    await vi.advanceTimersByTimeAsync(SAVED_DELAY_MS - 1);
+    expect(tracker.snapshot().saving).toBe(true);
+    await vi.advanceTimersByTimeAsync(1);
+    expect(tracker.snapshot().saving).toBe(false);
+
+    // A save that was not taken says so at once.
+    await save();
+    tracker.setUnsaved("local/d", true);
+    expect(tracker.snapshot().saving).toBe(false);
   });
 
   it("follows a PATCH from the start to its refusal", async () => {
