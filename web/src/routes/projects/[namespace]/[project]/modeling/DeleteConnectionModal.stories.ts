@@ -18,6 +18,26 @@ const siblings: DeleteConnectionRequest = {
   keptPorts: [],
 };
 
+// The connection's battery port is also used by another connection.
+const sharedPort: DeleteConnectionRequest = {
+  ...siblings,
+  removablePorts: [
+    {
+      definition: "flight-controller",
+      port: "power-in",
+      component: "flight-controller",
+    },
+  ],
+  keptPorts: [
+    {
+      definition: "battery",
+      port: "power-out",
+      component: "battery",
+      usedBy: ["battery-telemetry"],
+    },
+  ],
+};
+
 const meta = {
   title: "Diagrams/DeleteConnectionModal",
   component: DeleteConnectionModal,
@@ -62,7 +82,7 @@ export const PortCleanup: Story = {
 // A single removable port can be selected while the other stays.
 export const SelectivePort: Story = {
   tags: ["no-vrt"],
-  play: async ({ canvasElement }) => {
+  play: async ({ args, canvasElement }) => {
     const modal = within(canvasElement);
     const boxes = await modal.findAllByTestId(
       "delete-connection-port-checkbox",
@@ -76,6 +96,8 @@ export const SelectivePort: Story = {
     await expect(
       modal.getAllByTestId("delete-connection-port")[1],
     ).toHaveTextContent("Keep");
+    await userEvent.click(modal.getByTestId("delete-connection-confirm"));
+    await expect(args.onconfirm).toHaveBeenCalledWith(["battery/power-out"]);
   },
 };
 
@@ -83,26 +105,7 @@ export const SelectivePort: Story = {
 // goes, and the dialog says which is which.
 export const SharedPort: Story = {
   tags: ["vrt-netrunner"],
-  args: {
-    request: {
-      ...siblings,
-      removablePorts: [
-        {
-          definition: "flight-controller",
-          port: "power-in",
-          component: "flight-controller",
-        },
-      ],
-      keptPorts: [
-        {
-          definition: "battery",
-          port: "power-out",
-          component: "battery",
-          usedBy: ["battery-telemetry"],
-        },
-      ],
-    },
-  },
+  args: { request: sharedPort },
   play: async ({ canvasElement }) => {
     const modal = within(canvasElement);
     await expect(
@@ -116,6 +119,31 @@ export const SharedPort: Story = {
     await expect(
       await modal.findByTestId("delete-connection-port-conflict"),
     ).toHaveTextContent("Only power-in will be removed, as power-out");
+  },
+};
+
+// With the shared port kept, Delete hands over only the other one.
+export const SharedPortConfirm: Story = {
+  tags: ["no-vrt"],
+  args: { request: sharedPort },
+  play: async ({ args, canvasElement }) => {
+    const modal = within(canvasElement);
+    await userEvent.click(
+      await modal.findByTestId("delete-connection-remove-ports"),
+    );
+    // The note sits below the fold in a short canvas; its presence and
+    // wording matter, not its scroll position.
+    const conflict = await modal.findByTestId(
+      "delete-connection-port-conflict",
+    );
+    await expect(conflict).toHaveTextContent(
+      "Only power-in will be removed, as power-out",
+    );
+    await expect(conflict).toHaveTextContent("also used by");
+    await userEvent.click(modal.getByTestId("delete-connection-confirm"));
+    await expect(args.onconfirm).toHaveBeenCalledWith([
+      "flight-controller/power-in",
+    ]);
   },
 };
 

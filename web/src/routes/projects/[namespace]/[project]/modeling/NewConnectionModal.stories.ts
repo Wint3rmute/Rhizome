@@ -1,5 +1,6 @@
 import type { Meta, StoryObj } from "@storybook/svelte";
 import { expect, fn, userEvent, waitFor, within } from "storybook/test";
+import type { ModelMutationOp } from "../../../../../history/applyMutation";
 import type { ProtocolData } from "../../../../../modelView";
 import NewConnectionModal from "./NewConnectionModal.svelte";
 import type { NewConnectionRequest } from "./newConnection";
@@ -72,6 +73,10 @@ function heads(root: HTMLElement): ("from" | "to")[] {
   });
 }
 
+const oncreate = fn<(op: ModelMutationOp) => void>();
+// What the dialog handed over on its last Create.
+const created = () => oncreate.mock.lastCall?.[0];
+
 const meta = {
   title: "Diagrams/NewConnectionModal",
   component: NewConnectionModal,
@@ -80,7 +85,7 @@ const meta = {
     protocols,
     protocolUsage: new Map([["spi", 4]]),
     takenConnectionLabels: ["gps-link"],
-    oncreate: fn(),
+    oncreate,
     onclose: fn(),
   },
 } satisfies Meta<typeof NewConnectionModal>;
@@ -167,6 +172,60 @@ export const ProtocolWithRoles: Story = {
   },
 };
 
+// Create hands over both new ports with the protocol and the roles picked.
+export const CreatesWithRoles: Story = {
+  tags: ["no-vrt"],
+  play: async ({ args, canvasElement }) => {
+    const modal = within(canvasElement);
+    await userEvent.click(await modal.findByTestId("new-connection-protocol"));
+    await userEvent.click(await protocolOption(canvasElement, "spi"));
+    await expect(modal.getByTestId("new-connection-from-role")).toHaveValue(
+      "provider",
+    );
+    await expect(modal.getByTestId("new-connection-to-role")).toHaveValue(
+      "consumer",
+    );
+    await userEvent.selectOptions(
+      modal.getByTestId("new-connection-from-role"),
+      "consumer",
+    );
+    await userEvent.selectOptions(
+      modal.getByTestId("new-connection-to-role"),
+      "provider",
+    );
+    await userEvent.click(modal.getByTestId("new-connection-create"));
+    await expect(args.oncreate).toHaveBeenCalledWith({
+      kind: "connect_components",
+      scopePath: "quadcopter",
+      label: "battery-to-flight-controller",
+      from: {
+        component: "battery",
+        port: {
+          new: {
+            label: "link-flight-controller",
+            external: false,
+            required: true,
+            protocol: "spi",
+            role: "consumer",
+          },
+        },
+      },
+      to: {
+        component: "flight-controller",
+        port: {
+          new: {
+            label: "link-battery",
+            external: false,
+            required: true,
+            protocol: "spi",
+            role: "provider",
+          },
+        },
+      },
+    });
+  },
+};
+
 export const NewProtocol: Story = {
   tags: ["no-vrt"],
   play: async ({ canvasElement }) => {
@@ -181,7 +240,15 @@ export const NewProtocol: Story = {
     await expect(
       modal.getByTestId("new-connection-protocol-hint"),
     ).toHaveTextContent("will be created");
-    await expect(modal.getByTestId("new-connection-from-role")).toBeDisabled();
+    const role = modal.getByTestId("new-connection-from-role");
+    await expect(role).toBeDisabled();
+    await expect(role).toHaveTextContent("No roles defined");
+    await userEvent.click(modal.getByTestId("new-connection-create"));
+    await expect(created()).toMatchObject({
+      createProtocol: "mqtt",
+      from: { port: { new: { protocol: "mqtt" } } },
+      to: { port: { new: { protocol: "mqtt" } } },
+    });
   },
 };
 
@@ -193,7 +260,34 @@ export const RoleWithoutProtocol: Story = {
       await modal.findByTestId("new-connection-from-role"),
       "master",
     );
-    await expect(modal.getByTestId("new-connection-create")).toBeEnabled();
+    await userEvent.click(modal.getByTestId("new-connection-create"));
+    await expect(created()).toMatchObject({
+      from: { port: { new: { role: "master" } } },
+    });
+  },
+};
+
+// The protocol list opens on focus and answers the keyboard: Enter picks an
+// option instead of creating, and Escape closes the list before the dialog.
+export const ProtocolKeyboard: Story = {
+  tags: ["no-vrt"],
+  play: async ({ args, canvasElement }) => {
+    const modal = within(canvasElement);
+    const list = () => modal.queryByTestId("new-connection-protocol-list");
+    const protocol = await modal.findByTestId("new-connection-protocol");
+    protocol.focus();
+    await waitFor(() => expect(list()).toBeVisible());
+    await userEvent.keyboard("{ArrowDown}{Enter}");
+    await expect(protocol).toHaveValue("spi");
+    await expect(args.oncreate).not.toHaveBeenCalled();
+
+    await userEvent.keyboard("{ArrowDown}");
+    await waitFor(() => expect(list()).toBeVisible());
+    await userEvent.keyboard("{Escape}");
+    await waitFor(() => expect(list()).toBeNull());
+    await expect(args.onclose).not.toHaveBeenCalled();
+    await userEvent.keyboard("{Escape}");
+    await expect(args.onclose).toHaveBeenCalled();
   },
 };
 
