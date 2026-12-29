@@ -55,11 +55,12 @@
   // Scrolling moves the paper at once, and so does the browser when the paper
   // gets smaller. What a glide starts from has to stay where it is on screen.
   let scrolled = { x: 0, y: 0 };
-  function position() {
-    return { x: region.scrollLeft, y: region.scrollTop };
+  function position(element: HTMLElement) {
+    return { x: element.scrollLeft, y: element.scrollTop };
   }
   function holdStill() {
-    const now = position();
+    if (!region) return;
+    const now = position(region);
     view?.hold(now.x - scrolled.x, now.y - scrolled.y);
     scrolled = now;
   }
@@ -97,7 +98,7 @@
   bind:this={region}
   bind:clientWidth={available}
   bind:clientHeight={room}
-  onscroll={() => (scrolled = position())}
+  onscroll={(event) => (scrolled = position(event.currentTarget))}
   class="min-h-44 flex-1 overflow-auto bg-(--bg)"
 >
   {#if paper}
