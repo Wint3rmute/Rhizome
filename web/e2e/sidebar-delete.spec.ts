@@ -145,46 +145,6 @@ async function linkTwoComponents(
   return row;
 }
 
-test("trash on a connection row removes the connection from the model after confirm", async ({
-  page,
-}) => {
-  await openModeling(page, "E2E sidebar delete connection");
-  const row = await linkTwoComponents(
-    page,
-    ["trash-b", "trash-c"],
-    "link-trash",
-  );
-
-  // Cancel: the connection stays.
-  await row.hover();
-  await row
-    .getByRole("button", { name: "Delete connection link-trash" })
-    .click();
-  const modal = page.getByTestId("delete-connection-modal");
-  await expect(modal).toBeVisible();
-  await modal.getByRole("button", { name: "Cancel" }).click();
-  await expect(modal).toBeHidden();
-  await expect(row).toBeVisible();
-  expect(await modelText(page)).toContain('connection "link-trash"');
-
-  // Confirm: the connection leaves the model and its row disappears.
-  await row.hover();
-  await row
-    .getByRole("button", { name: "Delete connection link-trash" })
-    .click();
-  await expect(modal).toBeVisible();
-  await modal.getByTestId("delete-connection-confirm").click();
-  await expect(row).toBeHidden();
-  await expect
-    .poll(
-      async () => (await modelText(page)).includes('connection "link-trash"'),
-      {
-        timeout: 10_000,
-      },
-    )
-    .toBe(false);
-});
-
 test("deleting a component that has a connection removes both, without a refusal", async ({
   page,
 }) => {

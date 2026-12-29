@@ -139,6 +139,16 @@ export function rectOf(element: Element): StoryRect {
   };
 }
 
+// The element, if a real pointer in its middle would hit it: `userEvent.click`
+// does not notice when something else lies on top or takes no clicks.
+export function hitTarget(element: Element): Element {
+  element.scrollIntoView({ block: "center", inline: "center" });
+  const { x, y } = centerOf(rectOf(element));
+  const hit = element.ownerDocument.elementFromPoint(x, y);
+  if (!element.contains(hit)) throw new Error("something else is on top");
+  return element;
+}
+
 // The placed node carrying `label`: its label text, up to the positioned
 // group that holds the whole node.
 export function placedNode(
