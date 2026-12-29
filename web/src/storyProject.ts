@@ -1,5 +1,5 @@
 import init from "rhizome";
-import { expect, waitFor } from "storybook/test";
+import { expect, spyOn, waitFor } from "storybook/test";
 import { createProjectWithFiles, projectStore } from "./ProjectState.svelte";
 import { openProjectFs } from "./vfs/fs";
 import { localProjectId } from "./vfs/projectId";
@@ -27,6 +27,20 @@ export function storyProject(name: string, files: Record<string, string>) {
         name,
         Object.entries(files).map(([path, content]) => ({ path, content })),
       );
+    },
+    /** Records the texts the page writes over existing files, in order;
+     * `stop` ends the recording. */
+    writes() {
+      const spy = spyOn(projectStore, "updateFileContent");
+      return {
+        texts: (): string[] =>
+          spy.mock.calls.flatMap(([project, , text]) =>
+            project === id ? [text] : [],
+          ),
+        stop: () => {
+          spy.mockRestore();
+        },
+      };
     },
     /** Waits until a file matches, since the page saves a moment later. */
     async saves(text: string | RegExp, path?: string): Promise<void> {
