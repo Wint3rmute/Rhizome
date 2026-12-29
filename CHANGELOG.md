@@ -8,6 +8,7 @@
 
 ### Fix
 
+- **web**: handle pending scroll events when leaving Connections
 - **web**: point the New Connection dialog's arrow the way the canvas will draw it
 - **cli**: say why `rhizome render` can't make a PNG instead of calling it too large
 - **cli**: warn about boxes and notes without a size in a view (W029)
