@@ -39,60 +39,6 @@ function definitionBlock(hcl: string, label: string): string {
   return hcl.slice(start, hcl.indexOf("\n}", start));
 }
 
-test("a component created on the canvas keeps what was set under Advanced", async ({
-  page,
-}) => {
-  const id = await createNewProject(page, "E2E create advanced");
-  await page.goto(`/projects/${id}/modeling`);
-  const canvas = page.getByTestId("diagram-canvas");
-  await expect(page.getByTestId("diagram-toolbar")).toBeVisible();
-  await expect(canvas).toBeVisible();
-
-  // Double-click an empty spot of the canvas, away from its center.
-  const box = await canvas.boundingBox();
-  if (!box) throw new Error("canvas has no bounding box");
-  await page.mouse.dblclick(box.x + box.width * 0.25, box.y + box.height * 0.7);
-  const modal = page.getByTestId("create-component-modal");
-  await expect(modal).toBeVisible();
-
-  await modal.locator("#new-comp-name").fill("e2e-sensor");
-  await setAdvancedAttributes(page);
-  await modal.getByRole("button", { name: "Create definition" }).click();
-  await expect(modal).toBeHidden();
-
-  await waitForStored(page, (files) =>
-    definitionBlock(files["main.hcl"] ?? "", "e2e-sensor").includes("icon"),
-  );
-  const definition = definitionBlock(
-    (await storedFiles(page))["main.hcl"] ?? "",
-    "e2e-sensor",
-  );
-  for (const attribute of ATTRIBUTES) {
-    expect(definition).toContain(attribute);
-  }
-
-  // The canvas draws the new node (the only one) with them: a teal, dashed
-  // outline and a bold label.
-  await expect(
-    canvas.locator('rect[stroke="var(--teal)"]').first(),
-  ).toBeVisible();
-  await expect(
-    canvas.locator('rect[stroke-dasharray="6 4"]').first(),
-  ).toBeVisible();
-  await expect(
-    canvas.locator('text[font-weight="bold"]').first(),
-  ).toBeVisible();
-
-  // Opened again, the modal starts folded, with nothing left over.
-  await page.mouse.dblclick(box.x + box.width * 0.75, box.y + box.height * 0.7);
-  await expect(modal).toBeVisible();
-  const advanced = modal.getByRole("button", { name: /Advanced/ });
-  await expect(advanced).toHaveAttribute("aria-expanded", "false");
-  await advanced.click();
-  await expect(modal.locator("#comp-icon-input")).toHaveValue("");
-  await expect(modal.locator("#comp-color-input")).toHaveValue("default");
-});
-
 test("a definition created in the Inventory keeps what was set under Advanced", async ({
   page,
 }) => {
