@@ -79,6 +79,7 @@
   import ContextMenu, { type ContextMenuItem } from "./ContextMenu.svelte";
   import AnnotationInspector from "./AnnotationInspector.svelte";
   import NodeInspector from "./NodeInspector.svelte";
+  import { ConnectionRename } from "../connections/connectionEdits";
   import { breakdown, connectionIndex } from "../connections/breakdown";
   import { connectionInspection } from "./connectionInspection";
   import ConnectionInspector from "./ConnectionInspector.svelte";
@@ -2095,6 +2096,7 @@
     const tx = fileTransaction({
       label,
       fs,
+      info: ConnectionRename.from(op),
       run: async (): Promise<FileChange[] | null> => {
         const cur = await readMainContent();
         const result = await applyModelMutation(fs, cur.path, cur.content, op);

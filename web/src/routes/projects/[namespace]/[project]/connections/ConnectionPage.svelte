@@ -31,7 +31,22 @@
   const project = getProjectModel();
   const model = $derived(project.model);
   const index = $derived(model ? connectionIndex(model) : []);
-  const candidates = $derived(name === null ? [] : matches(index, name, scope));
+  // The model and URL change separately. Resolve the same declaration
+  // under either name until the navigation has caught up with the model.
+  let pendingRoot = $state.raw<ConnectionRename>();
+  const candidates = $derived.by(() => {
+    if (name === null) return [];
+    if (
+      pendingRoot &&
+      name === pendingRoot.before.label &&
+      (scope === null || scope === pendingRoot.before.scopePath)
+    ) {
+      const { after } = pendingRoot;
+      const renamed = matches(index, after.label, after.scopePath);
+      if (renamed.length) return renamed;
+    }
+    return matches(index, name, scope);
+  });
   const root = $derived(candidates.length === 1 ? candidates[0] : undefined);
   const graph = $derived(
     model && root && !root.isDelegation
@@ -54,18 +69,35 @@
   });
   let query = $state("");
   let view = $state<Breakdown>();
-  function follow({ before, after }: ConnectionRename) {
-    if (root && connectionRefKey(root.ref) === connectionRefKey(before)) {
-      void goto(connectionHref(projectId, after), { replaceState: true });
-    } else view?.renamed(connectionRefKey(before), connectionRefKey(after));
+  function follow(rename: ConnectionRename) {
+    const before = connectionRefKey(rename.before);
+    view?.renamed(before, connectionRefKey(rename.after));
+    if (root && connectionRefKey(root.ref) === before) pendingRoot = rename;
   }
+  $effect(() => {
+    if (!pendingRoot) return;
+    if (
+      name !== pendingRoot.before.label ||
+      (scope !== null && scope !== pendingRoot.before.scopePath)
+    ) {
+      pendingRoot = undefined;
+    } else if (
+      root &&
+      connectionRefKey(root.ref) === connectionRefKey(pendingRoot.after)
+    ) {
+      void goto(connectionHref(projectId, root.ref), { replaceState: true });
+    }
+  });
   function keydown(event: KeyboardEvent) {
     if (event.defaultPrevented) return;
     handleShortcut(
       event,
       "connections",
       {
-        typing: isTypingTarget(event.target),
+        // Selects have no native undo stack. Keep native undo for text edits.
+        typing:
+          !(event.target instanceof HTMLSelectElement) &&
+          isTypingTarget(event.target),
         dialogOpen: !!document.querySelector("dialog[open],.modal-open"),
         readonly: projectLock.readonly,
         selection: { nodes: 0, notes: 0, primaryNode: false },

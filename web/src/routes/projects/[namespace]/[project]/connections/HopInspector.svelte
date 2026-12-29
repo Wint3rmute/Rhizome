@@ -16,6 +16,7 @@
   import HopDetails from "./HopDetails.svelte";
   import { editConnection, type ConnectionRename } from "./connectionEdits";
   let {
+    selection,
     graph,
     projectId,
     selected,
@@ -25,6 +26,7 @@
     onopen,
     renamed,
   }: {
+    selection: string;
     graph: Breakdown;
     projectId: string;
     selected: Occurrence;
@@ -52,9 +54,8 @@
   const readonly = $derived(!project || projectLock.readonly);
   let request = $state.raw<DeleteConnectionRequest | null>(null);
   let panel: HTMLDivElement;
-  const selectedId = $derived(selected.id);
   $effect(() => {
-    void selectedId;
+    void selection;
     panel.scrollTop = 0;
     onpreview(undefined);
   });

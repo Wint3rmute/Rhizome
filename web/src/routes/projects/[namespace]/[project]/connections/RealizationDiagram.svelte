@@ -8,15 +8,19 @@
   import { keyWithinRoot } from "../../../../../modelKeys";
   import DiagramSceneView from "../modeling/DiagramSceneView.svelte";
   import { buildReadOnlyScene } from "../modeling/scene";
-  import { ancestry, type Breakdown, type Occurrence } from "./breakdown";
+  import type { Breakdown, Occurrence } from "./breakdown";
 
   let {
+    selection,
+    root,
     graph,
     selected,
     limit,
     select,
     preview,
   }: {
+    selection: string;
+    root: string;
     graph: Breakdown;
     selected: Occurrence;
     limit: number;
@@ -40,7 +44,6 @@
 
   // Another connection, or more or fewer of its layers, is another view: the
   // diagram glides there, as between two diagrams in Modeling.
-  const root = $derived(JSON.stringify(graph.root.entry.ref));
   const viewKey = $derived(
     JSON.stringify([root, limit, graph.list(limit).map((n) => n.id)]),
   );
@@ -75,11 +78,7 @@
   // A phone initially measures the list before the panes become drawers.
   // Reveal the row again once it has its final wrapping width.
   const inView = $derived(
-    JSON.stringify([
-      ancestry(selected).map((n) => n.entry.ref),
-      limit,
-      wide ? "diagram" : available,
-    ]),
+    JSON.stringify([selection, limit, wide ? "diagram" : available]),
   );
   $effect(() => {
     void inView;

@@ -94,7 +94,20 @@ export const SharedUplinks: Story = {
     await expect(uplinks).toHaveLength(2);
     const [first, second] = uplinks;
     if (!first || !second) throw new Error("Missing shared uplink");
-    await userEvent.click(second);
+    await userEvent.click(
+      diagramOf(canvasElement).getByRole("button", { name: /thinkcentre-wan/ }),
+    );
+    const rows = within(canvasElement).getAllByTestId("realized-by-row");
+    const hop = rows[1];
+    if (!hop) throw new Error("Missing second hop");
+    await userEvent.click(
+      within(hop).getByRole("button", { name: /^home-uplink/ }),
+    );
+    await expect(
+      within(canvasElement).getByRole("navigation", {
+        name: "Realization path",
+      }),
+    ).toHaveTextContent(/thinkcentre-wan.*home-uplink/);
     await expect(second).toHaveAttribute("aria-pressed", "true");
     await expect(first).toHaveAttribute("aria-pressed", "false");
     // Both visits take the accent, only the chosen one is heavier. The way back
