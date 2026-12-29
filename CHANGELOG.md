@@ -2,6 +2,7 @@
 
 ### Feat
 
+- **web**: shorten hop labels and confirm removal from a connection’s route
 - **web**: switch or create ports in the connection inspector
 - **web**: drag a connection to move both its ports and keep the line straight
 - **mcp**: let AI agents look at views and connection breakdowns as images
