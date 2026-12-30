@@ -16,7 +16,7 @@ Refer to DESIGN.md for style. Extend it with smooth 3D animation on a white back
 
 ### Text
 
-There's gonna be a lot of text in this video. I want it to be elegant, yet viral-style. It should appear sliding in and fading in form the right, then disappear to the left, making space for the next piece of text sliding in immediately. Rather fast pace, keep people reading, engaged.
+There's gonna be a lot of text in this video. I want it to be elegant, yet viral-style. It should appear sliding in and fading in from the right, then disappear to the left, making space for the next piece of text sliding in immediately. Rather fast pace, keep people reading, engaged.
 
 Elegant large fonts. Solid colors matching DESIGN.md.
 
@@ -34,7 +34,7 @@ Elegant large fonts. Solid colors matching DESIGN.md.
 
 "Some keep it all in wikis, second brains"
 
-"Other's create huge hierarchies of Word documents, Alexandrian libraries of information"
+"Others create huge hierarchies of Word documents, Alexandrian libraries of information"
 
 "Hell, I've even seen a guy trying to track all of it in an Excel sheet"
 
@@ -44,7 +44,7 @@ Elegant large fonts. Solid colors matching DESIGN.md.
 
 "Small local changes never propagate upwards, they're never checked"
 
-"..and after the outdated documentation outgrows the real state of things, you cant make architecture refactors, as you no longer know what's going on"
+"..and after the outdated documentation outgrows the real state of things, you can't make architecture refactors, as you no longer know what's going on"
 
 ">Just throw an LLM at it"
 
@@ -74,7 +74,7 @@ Elegant large fonts. Solid colors matching DESIGN.md.
 
 // Nodes in the system model shake gently once when "abstract" appears, as if they agree with it
 
-"A system model is a **formal description** of a system: it's components and connections between them"
+"A system model is a **formal description** of a system: its components and connections between them"
 
 // As 'formal description' appears, nodes light up in green one-by-one, indicating that they undergo a verification process
 
@@ -126,8 +126,8 @@ STOP HERE, rest of the script not ready.
 "Audit connections inside your system, see how business actions are broken down to low-level protocols"
 
 // Connections interface video fades in, "homelab" project open
-// Arrow from the left, pointing left panel "browse all interfaces in the system ->"
-// Arrow from the right, pointing on right panel "<- inspect details of intefaces, connections, protocols"
+// Arrow from the left, pointing left panel "browse all connections in the system ->"
+// Arrow from the right, pointing on right panel "<- inspect details of interfaces, connections, protocols"
 // Arrow from the bottom, pointing at the diagram canvas "audit connection breakdowns"
 
 // As the Connections interface slowly spins, connections transition through "home-uplink", "laptop-wan" and "vpn-network" at the end
@@ -140,9 +140,9 @@ STOP HERE, rest of the script not ready.
 
 "Batteries included"
 
-"- Multiplayer - teamwork, real-time"
+"- Multiplayer - teamwork, with changes shared live"
 
-// Couple small small silhouette/user icons appear around the text"
+// Couple small silhouette/user icons appear around the text"
 
 "- AI integration - write and check the model for you"
 

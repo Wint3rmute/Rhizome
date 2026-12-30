@@ -65,7 +65,7 @@ flow {
   step "step-6" {
     full_name   = "Full flow"
     view        = "homelab"
-    description = "Summarizing, my personal services live on the `thinkcentre` server, but the `ovh` VM exposes the over the `wireguard` VPN!"
+    description = "Summarizing, my personal services live on the `thinkcentre` server, but the `ovh` VM exposes them over the `wireguard` VPN!"
 
     highlight {
       instances   = [
