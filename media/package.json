@@ -35,6 +35,9 @@
     "remotion:lint": "eslint remotion/src tutorials && tsc",
     "test:tutorials": "playwright test -c playwright.tutorials.config.ts"
   },
+  "overrides": {
+    "ws": "8.23.4"
+  },
   "allowScripts": {
     "esbuild": false
   }
