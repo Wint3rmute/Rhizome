@@ -99,21 +99,18 @@ try {
     });
     await page.clock.install();
     await page.goto(origin);
-    const skipTour = () =>
-      page
-        .locator(".tour-root")
-        .getByRole("button", { name: "Skip" })
-        .click({ timeout: 4000 })
-        .catch(() => {});
     await page.getByRole("button", { name: "Learn by example" }).click();
     await page.getByRole("button", { name: example }).click();
     await page.keyboard.press("Enter");
     await page.waitForURL(/projects\//);
-    await skipTour();
+    // The first project opens the tour, which can send a later page back to
+    // the Overview until it is closed.
+    const tour = page.locator(".tour-root").getByRole("dialog");
+    await tour.getByRole("button", { name: "Skip" }).click();
+    await tour.waitFor({ state: "hidden" });
     const project = page.url().match(/^.*?\/projects\/[^/]+\/[^/]+/)[0];
     await page.goto(`${project}/${route}`);
     await page.waitForTimeout(5000);
-    await skipTour();
     await ready(page);
     await page.waitForTimeout(3000);
     await page.clock.pauseAt(Date.now() + 60_000);

@@ -733,12 +733,17 @@ let
       runtimeInputs = taskInputs."launch-video";
       text = ''
         set -euo pipefail
+        # --draft films and renders at about half the size, to look at quickly.
+        # There is no choosing shots here: the render needs all of them. To
+        # film some alone, run media/launch/screens.mjs with their names.
+        case "$*" in
+          "") quality=(--crf=18) ;;
+          --draft) quality=(--crf=30 --scale=0.5) ;;
+          *) echo "usage: just launch-video [--draft]" >&2; exit 2 ;;
+        esac
       '' + playwrightEnv + ''
         npm ci --prefix web --ignore-scripts --no-audit --no-fund
         npm ci --prefix media --ignore-scripts --no-audit --no-fund
-        # --draft films and renders at about half the size, to look at quickly.
-        quality=(--crf=18)
-        if [ "''${1:-}" = --draft ]; then quality=(--crf=30 --scale=0.5); fi
         node media/launch/capture.mjs "$@"
         node media/launch/screens.mjs "$@"
         cd media
