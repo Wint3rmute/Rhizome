@@ -194,6 +194,7 @@ let
     "vrt-accept" = [ nodejs playwright-driver.browsers coreutils bash ];
     assets = [ imagemagick nodejs coreutils bash ];
     "assets-verify" = [ git nodejs coreutils bash ];
+    "launch-video" = [ nodejs playwright-driver.browsers ffmpeg coreutils bash ];
     "logo-intro" = [ nodejs playwright-driver.browsers ffmpeg coreutils bash ];
     "logo-social" = [ nodejs playwright-driver.browsers ffmpeg coreutils bash ];
     "logo-social-shots" = [ nodejs playwright-driver.browsers curl coreutils bash ];
@@ -719,6 +720,30 @@ let
           exit 1
         fi
         echo "generated assets are up to date"
+      '';
+    };
+
+    # Renders the product launch video (media/launch/README.md) into
+    # media/remotion/out/launch.mp4: films the web app's diagram canvas and
+    # screens (media/launch/capture.mjs, screens.mjs), then renders the Launch
+    # composition. Needs the wasm package, wired as the Justfile dependency
+    # (`launch-video: wasm`).
+    launch-video = write {
+      name = "launch-video";
+      runtimeInputs = taskInputs."launch-video";
+      text = ''
+        set -euo pipefail
+      '' + playwrightEnv + ''
+        npm ci --prefix web --ignore-scripts --no-audit --no-fund
+        npm ci --prefix media --ignore-scripts --no-audit --no-fund
+        # --draft films and renders at about half the size, to look at quickly.
+        quality=(--crf=18)
+        if [ "''${1:-}" = --draft ]; then quality=(--crf=30 --scale=0.5); fi
+        node media/launch/capture.mjs "$@"
+        node media/launch/screens.mjs "$@"
+        cd media
+      '' + remotionBrowser + ''
+        npm run -s remotion:render -- Launch remotion/out/launch.mp4 "''${quality[@]}" --muted "''${EXTRA[@]}"
       '';
     };
 

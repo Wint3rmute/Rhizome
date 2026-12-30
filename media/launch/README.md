@@ -26,6 +26,10 @@ Elegant large fonts. Solid colors matching DESIGN.md.
 
 "Rhizome is a systems modeler. Let me tell you what that means."
 
+// Below the text, from here to the question about ground truth: a row of dots
+// drifts apart, turns into wiki pages, then Word documents, then Excel sheets.
+// The files get "STALE" badges, and a confused bot wanders between them.
+
 "Complex systems have a tendency to slip away from our grasp"
 
 "Once they outgrow what one can fit in their head, it all just... melts away"
@@ -62,13 +66,12 @@ Elegant large fonts. Solid colors matching DESIGN.md.
 // Text/commentary appears at the top of the screen, model system animation will take the bottom half.
 // Model visualisations shall be **actual models from Rhizome app**, with a gentle grid behind them, also from Rhizome app
 
-"Let's take a step back, think of a system as a **verifiable model** instead of a connection of written documents"
+"Let's take a step back, think of a system as a **verifiable model** instead of a collection of written documents"
 
-// System model animation starts. An unstructured cloud of ~10 interconnected
-// system nodes/connections is free-floating in the bottom half of the screen,
-// Using the same look as a typical Rhizome diagram, see `homelab.hcl` for a good
-// example of colors, arrows, etc. Nodes and connection float freely around each
-// other, like a fish school or an animation of a large graph
+// System model animation starts. An unstructured, cramped cloud of the drone's
+// components floats in the bottom half of the screen: small boxes with their
+// icon alone, joined by thin lines. They drift slowly around each other, like a
+// fish school or an animation of a large graph
 
 "Sure, it's hard to **see a system model**, it's kinda abstract..."
 
@@ -76,11 +79,13 @@ Elegant large fonts. Solid colors matching DESIGN.md.
 
 "A system model is a **formal description** of a system: its components and connections between them"
 
-// As 'formal description' appears, nodes light up in green one-by-one, indicating that they undergo a verification process
+// Checkboxes pop onto the top-left corners of the boxes, one by one from left to
+// right, indicating that they undergo a verification process
 
 "From that model, you can **derive** views of the system"
 
-// System model smoothly transitions to the `drone.hcl` view from the Drone examples.
+// System model smoothly transitions to the `drone.hcl` view from the Drone examples:
+// the boxes grow and take their colors, the connections are routed, names come last.
 
 "You can look into the system from multiple angles and levels of detail"
 
@@ -88,7 +93,9 @@ Elegant large fonts. Solid colors matching DESIGN.md.
 
 "And when you change something inside the model, you can **verify** whether the rest of the model still holds up together"
 
-// Think about a cool animation which would raise a yellow alert box in the model during verification animation.
+// Two connections of the flight controller disappear. Verification pops checkboxes
+// again, warnings on the components left loose, and the app's Diagnostics panel
+// lists what the compiler says about them.
 
 "The defining characteristic of Rhizome is that changes can come top-down, from high-level architecture reworks..."
 
@@ -99,8 +106,6 @@ Elegant large fonts. Solid colors matching DESIGN.md.
 // System model morphs into `drone.hcl`, then `power-paths.hcl`
 
 "Let's talk specifics!"
-
-STOP HERE, rest of the script not ready.
 
 ### Application
 
@@ -140,13 +145,15 @@ STOP HERE, rest of the script not ready.
 
 "Batteries included"
 
-"- Multiplayer - teamwork, with changes shared live"
+// One slide: each point joins the list as soon as the one before has finished.
+
+"- Live collaboration"
 
 // Couple small silhouette/user icons appear around the text"
 
 "- AI integration - write and check the model for you"
 
-// Bot icons appears right from text, monospace text with "/mcp make a model from this system spec: @attachment.pdf" appears below, typewriter style
+// Bot icons appears right from text, monospace text with "model a system from this spec: @attachment.pdf" appears below, typewriter style
 
 "- Extensibility - JavaScript-based automation and validation"
 
@@ -158,4 +165,5 @@ STOP HERE, rest of the script not ready.
 
 ### Ending
 
-// Basically replay the animation for the `rhizome-remotion-social-satellite-light.jpg`, just without the satellite background. Show the logo appearing animation on the left. On the right, display "One model. Every engineering perspective" (two lines). Fade to black.
+// The logo animation in the dark theme, centered at the top, and below it
+// "One model. Every engineering perspective" (two lines). Fade to black.

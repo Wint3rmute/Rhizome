@@ -215,7 +215,7 @@ const getLockup = (): Promise<Lockup> => {
   return lockupPromise;
 };
 
-const IntroCard: React.FC<{ variant: Variant }> = ({ variant }) => {
+export const IntroCard: React.FC<{ variant: Variant }> = ({ variant }) => {
   const frame = useCurrentFrame();
   const canvasRef = useRef<HTMLCanvasElement>(null);
 

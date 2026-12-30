@@ -1,0 +1,26 @@
+/* The app's styles, with the classes that its components use. */
+@import "../../../web/src/app.css";
+@source "../../../web/src";
+
+:root[data-theme="light"] {
+  --bg: #ffffff;
+}
+
+body {
+  margin: 0;
+  background: #ffffff;
+}
+
+/* Names come with the diagram; the loose components have none. */
+[data-testid="diagram-node-body"] > text {
+  opacity: var(--words, 1);
+}
+
+/* The swarm's connections are the canvas's guide lines, drawn solid. */
+[data-testid="diagram-guide"] {
+  stroke-width: 1px;
+}
+
+[data-testid="diagram-guide"] path {
+  stroke-dasharray: none;
+}
