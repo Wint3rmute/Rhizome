@@ -29,6 +29,11 @@ brand generators; its sources live in `media/remotion/`.
   the selected balanced treatments; both satellite variants set
   `backgroundFlipX` so only the backdrop is mirrored. `foreground` controls
   the logo and text colors (`dark` or white `light`).
+- Composition `Launch` (`src/launch/`): 1920×1080, 30 fps, the product launch
+  video (`media/launch/README.md`). Its diagrams are the web app's canvas,
+  and its screens are the app itself, filmed into `public/launch/` (gitignored)
+  by `media/launch/capture.mjs` and `screens.mjs`, so
+  render it with `just launch-video`.
 - Composition `Tutorial` (`src/tutorial/`): 1920×1080, 30 fps, length
   from its capture bundle. Renders a video tutorial from a bundle recorded
   by `media/tutorials/` (props: `capture`, a folder under `public/`). See

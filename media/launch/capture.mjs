@@ -1,0 +1,102 @@
+// Films the diagram canvas of the launch video, one PNG per frame, into
+// remotion/public/launch/. It runs the app's own canvas and drawing engine
+// (launch/stage/) in a browser whose clock it steps, so every frame is exact.
+// Needs the WASM package (`just wasm`) and web/'s dependencies.
+import { createRequire } from "node:module";
+import { mkdir, rm } from "node:fs/promises";
+import { fileURLToPath } from "node:url";
+import path from "node:path";
+
+const root = fileURLToPath(new URL("../..", import.meta.url));
+const stageDir = path.join(root, "media/launch/stage");
+const out = path.join(root, "media/remotion/public/launch/overview");
+const webRequire = createRequire(path.join(root, "web/package.json"));
+const load = async (name) => import(webRequire.resolve(name));
+
+// web/'s Playwright, which matches the pinned browsers.
+const { chromium } = webRequire("@playwright/test");
+const { createServer } = await load("vite");
+const { svelte } = await load("@sveltejs/vite-plugin-svelte");
+const tailwind = (await load("@tailwindcss/vite")).default;
+
+// Files outside web/ import the packages that web/ has installed.
+const fromWeb = {
+  name: "launch:resolve-from-web",
+  enforce: "pre",
+  async resolveId(source, importer, options) {
+    if (!importer?.startsWith(stageDir) || /^[./\0]|^virtual:/.test(source))
+      return null;
+    return this.resolve(source, path.join(root, "web/src/app.css"), {
+      ...options,
+      skipSelf: true,
+    });
+  },
+};
+
+const server = await createServer({
+  configFile: false,
+  root: stageDir,
+  logLevel: "error",
+  plugins: [fromWeb, tailwind(), svelte({ configFile: false })],
+  resolve: { dedupe: ["svelte"] },
+  optimizeDeps: { exclude: ["rhizome"] },
+  server: { host: "127.0.0.1", port: 0, fs: { allow: [root] } },
+});
+await server.listen();
+
+const browser = await chromium.launch();
+try {
+  const { CANVAS, FPS, OVERVIEW_FRAMES } = await server.ssrLoadModule(
+    path.join(root, "media/remotion/src/launch/script.ts"),
+  );
+  const open = async (options) => {
+    const page = await browser.newPage(options);
+    page.on("pageerror", (error) => {
+      console.error(error);
+      process.exitCode = 1;
+    });
+    return page;
+  };
+  const ready = async (page, query) => {
+    await page.goto(server.resolvedUrls.local[0] + query);
+    await page.waitForFunction(() => window.launchReady, null, {
+      timeout: 120_000,
+    });
+    await page.evaluate(() => document.fonts.ready);
+  };
+
+  const page = await open({
+    viewport: CANVAS,
+    deviceScaleFactor: process.argv.includes("--draft") ? 0.6 : 1,
+  });
+  // The app's own "diagram transition duration" setting.
+  await page.addInitScript(() => {
+    localStorage.setItem("RHIZOME_TRANSITION_MS", "1500");
+  });
+  await page.clock.install({ time: 0 });
+  await ready(page, "");
+  await page.clock.pauseAt(60_000);
+
+  await rm(out, { recursive: true, force: true });
+  await mkdir(out, { recursive: true });
+  for (let frame = 0; frame < OVERVIEW_FRAMES; frame++) {
+    await page.evaluate((n) => window.launchFrame(n), frame);
+    await page.clock.runFor(
+      Math.round(((frame + 1) * 1000) / FPS) - Math.round((frame * 1000) / FPS),
+    );
+    await page.screenshot({
+      path: path.join(out, `${String(frame).padStart(5, "0")}.png`),
+    });
+  }
+  console.log(`filmed ${OVERVIEW_FRAMES} frames into ${out}`);
+
+  // The app's diagnostics panel, sharp enough to be shown large.
+  const card = await open({ deviceScaleFactor: 3 });
+  await ready(card, "?card");
+  await card
+    .locator("#card")
+    .screenshot({ path: path.join(out, "../diagnostics.png") });
+} finally {
+  await browser.close();
+  await server.close();
+}

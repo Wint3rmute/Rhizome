@@ -231,6 +231,11 @@ serve-web:
 storybook:
     nix run .#storybook
 
+# Films the app and renders media/remotion/out/launch.mp4. `--draft` for a
+# quick look at half the size.
+launch-video *args: wasm
+    nix run .#launch-video -- {{args}}
+
 # Starts Remotion Studio for the brand videos (media/remotion/). If you're an AI, never use this. It will just hang forever.
 remotion:
     nix run .#remotion

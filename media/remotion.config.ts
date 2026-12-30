@@ -16,3 +16,14 @@ Config.setRspack(true);
 Config.setVideoImageFormat("jpeg");
 Config.setOverwriteOutput(true);
 Config.setDefaultPremountInSeconds(2);
+// The launch video scrolls through an example's real source.
+Config.overrideBundlerConfig((config) => ({
+  ...config,
+  module: {
+    ...config.module,
+    rules: [
+      ...(config.module?.rules ?? []),
+      { test: /\.hcl$/, type: "asset/source" },
+    ],
+  },
+}));
