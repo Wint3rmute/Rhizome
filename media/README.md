@@ -24,7 +24,7 @@ Run from the repository root:
 | `just brandbook` | Build the standalone site; open `out/brandbook/index.html` to preview. |
 | `just assets` | Regenerate the logo SVGs, the favicons and the theme colours and icons. |
 | `just assets-verify` | Test the generators and check that the files above are up to date (CI runs this). |
-| `just media` | Regenerate all brand media in order (`just assets`, screenshots, intros, nominal social previews). |
+| `just media` | Regenerate all brand media in order (`just assets`, screenshots, intros, nominal social previews, the launch video). |
 | `just remotion` | Preview the video compositions. See the [Remotion guide](remotion/README.md) for render commands. |
 | `just launch-video` | Render the launch video into `remotion/out/launch.mp4`. |
 | `just video-frames` | Record the video tutorials and compare their screenshots (CI runs this). |

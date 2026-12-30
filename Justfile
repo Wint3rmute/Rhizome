@@ -205,11 +205,12 @@ assets-verify:
     nix run .#assets-verify
 
 # Regenerates all brand media in dependency order: `assets`, drone screenshots,
-# intro videos, then the nominal social-preview video + five posters. The
-# granular steps live on as Nix building blocks (`nix run .#logo-intro`, etc.) composed by the
-# `media` script in nix/tasks.nix. VRT baselines are excluded: `vrt-accept`
-# needs human review per diff.
-media: wasm
+# intro videos, the nominal social-preview video + five posters, then the
+# launch video. The other granular steps live on as Nix building blocks
+# (`nix run .#logo-intro`, etc.) composed by the `media` script in
+# nix/tasks.nix. VRT baselines are excluded: `vrt-accept` needs human review per
+# diff.
+media: wasm && launch-video
     nix run .#media
 
 # Vite + auto-restarting SQLite-backed debug server. Restart for WASM changes.
