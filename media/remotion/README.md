@@ -49,7 +49,8 @@ brand generators; its sources live in `media/remotion/`.
   `rhizome-remotion-social-satellite-dark.jpg`. They are stills of frame 239;
   the original is scaled with ffmpeg and the photo variants use Remotion's
   `--scale=0.75`. `just media` regenerates the whole chain (SVGs, screenshots,
-  intros, and the nominal social set) in dependency order.
+  intros, and the nominal social set) in dependency order, then renders
+  `Launch`.
 
 ## Commands
 

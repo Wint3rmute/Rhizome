@@ -942,6 +942,7 @@ let
     # SVGs and favicons (`assets`), app screenshots (`logo-social-shots`), intro
     # videos (`logo-intro`),
     # then the nominal social-preview video + five posters (`logo-social`).
+    # `just media` goes on to `just launch-video`.
     # Needs the wasm package — wired as the Justfile dependency (`media: wasm`), like `vrt`.
     # Not run in CI: video encodes aren't byte-reproducible, so they can't be
     # freshness-checked (see `logo-intro`). VRT baselines are excluded on

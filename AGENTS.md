@@ -137,10 +137,11 @@ name) rather than entering a devshell.
 - CI runs `just assets-verify`, which tests the generators and fails if any of
   these files is stale.
 - `just media` runs `just assets`, then regenerates the drone screenshots
-  (`media/remotion/public/drone-*.png`) and the intro + social-preview videos
-  (`media/renders/video/`). Generated graphics live under `media/renders/`; add
-  new renders there and link to them rather than committing duplicate copies.
-  See `media/README.md` for the brandbook and build commands.
+  (`media/remotion/public/drone-*.png`), the intro + social-preview videos
+  (`media/renders/video/`) and the launch video (`just launch-video`).
+  Generated graphics live under `media/renders/`; add new renders there and
+  link to them rather than committing duplicate copies. See `media/README.md`
+  for the brandbook and build commands.
 - **VRT screenshots and logo videos are Git LFS files** (`.gitattributes`). If
   the checkout has no LFS content they are small text pointers, and anything
   that reads them (`just media`, VRT) fails with errors like
