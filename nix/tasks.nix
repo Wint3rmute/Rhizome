@@ -895,6 +895,7 @@ let
       text = ''
         set -euo pipefail
       '' + playwrightEnv + rhizomeBin + ''
+        npm ci --prefix web --ignore-scripts --no-audit --no-fund
         ${pkgs.nodejs}/bin/npm ci --prefix media --ignore-scripts --no-audit --no-fund
         cd media || exit 1
         exec ${pkgs.nodejs}/bin/npm run test:tutorials -- "$@"
@@ -909,6 +910,7 @@ let
       text = ''
         set -euo pipefail
       '' + playwrightEnv + rhizomeBin + ''
+        npm ci --prefix web --ignore-scripts --no-audit --no-fund
         ${pkgs.nodejs}/bin/npm ci --prefix media --ignore-scripts --no-audit --no-fund
         cd media || exit 1
         exec ${pkgs.nodejs}/bin/npm run test:tutorials -- --update-snapshots=all "$@"
@@ -927,7 +929,7 @@ let
       '' + playwrightEnv + rhizomeBin + ''
         npm ci --prefix media --ignore-scripts --no-audit --no-fund
         cd media
-        npm run -s test:tutorials -- "$@"
+        npm run -s test:tutorials -- '\.tutorial\.ts$' "$@"
       '' + remotionBrowser + ''
         for bundle in remotion/public/tutorial-captures/*/; do
           slug=$(basename "$bundle")

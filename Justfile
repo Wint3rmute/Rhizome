@@ -256,12 +256,13 @@ serve: web-build
 
 # Records every video tutorial (media/tutorials) against the shipped binary and
 # compares each step's pre/post screenshot with its baseline in media/videos/.
+# Also checks six launch screenshots using the web app and WASM.
 # Extra args go to Playwright. See media/videos/README.md.
-video-frames *args:
+video-frames *args: wasm
     nix run .#video-frames -- {{args}}
 
 # Same as `video-frames`, but re-baselines changed screenshots (review first!).
-video-frames-accept *args:
+video-frames-accept *args: wasm
     nix run .#video-frames-accept -- {{args}}
 
 # Records the tutorials, then renders media/videos/<slug>.mp4 with Remotion.

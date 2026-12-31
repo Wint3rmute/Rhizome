@@ -8,6 +8,18 @@ current with the UI. Nothing here is edited by hand.
   after step `NN` (Git LFS). They are visual regression baselines: CI fails
   when the app no longer looks like this.
 
+## Launch screenshots
+
+`just video-frames -g Launch` checks six PNGs in `media/videos/launch/`.
+The launch scripts capture the drone and flight controller diagrams, the
+diagnostics card, and the initial Modeling, Connections and Flows screens.
+They skip animation frames, Remotion overlays and video encoding. This leaves
+existing launch footage untouched.
+
+After an intentional change, run `just video-frames-accept -g Launch`, review
+the changed PNGs and commit them with Git LFS. CI compares them alongside the
+tutorial screenshots and includes differences in the same Playwright report.
+
 ## How it works
 
 1. **Script** (`media/tutorials/<slug>.tutorial.ts`): a list of steps, each a

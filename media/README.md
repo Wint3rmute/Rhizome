@@ -27,6 +27,6 @@ Run from the repository root:
 | `just media` | Regenerate all brand media in order (`just assets`, screenshots, intros, nominal social previews, the launch video). |
 | `just remotion` | Preview the video compositions. See the [Remotion guide](remotion/README.md) for render commands. |
 | `just launch-video` | Render the launch video into `remotion/out/launch.mp4`. |
-| `just video-frames` | Record the video tutorials and compare their screenshots (CI runs this). |
+| `just video-frames` | Compare tutorial and launch screenshots in CI or locally. See [video baselines](videos/README.md). |
 | `just video-renders` | Record and render the video tutorials into `videos/`. |
 | `git lfs pull` | Fetch videos and other LFS assets if the checkout contains only pointers. |
