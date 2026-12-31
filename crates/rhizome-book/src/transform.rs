@@ -90,7 +90,7 @@ pub fn transform_chapter(
                         traces.push(LockEntry {
                             chapter: chapter_path.to_owned(),
                             hcl: body_new,
-                            input_sha256: sha.clone(),
+                            input_sha256: sha,
                             level: level.to_string(),
                             output: verdict.sorted.clone(),
                         });
