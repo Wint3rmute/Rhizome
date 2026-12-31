@@ -11,7 +11,7 @@ import type {
   DiagramScene,
 } from "../../../web/src/routes/projects/[namespace]/[project]/modeling/scene";
 import { CANVAS, FPS, framesOf } from "../../remotion/src/launch/script";
-import { badge } from "./badge";
+
 import { fit, type Drone } from "./drone";
 import { swim } from "./swarm";
 import { during, eased, mix } from "./time";
@@ -46,15 +46,9 @@ const bare = (size: number): LabelLayout => ({
 });
 
 /**
- * The swarm that turns into `view`, for `frames` frames of the video. Its
- * members are verified in the order they stand in on the frame `checkedAt`.
+ * The swarm that turns into `view`, for `frames` frames of the video.
  */
-export function swarmOf(
-  drone: Drone,
-  view: ViewDefinition,
-  frames: number,
-  checkedAt: number,
-) {
+export function swarmOf(drone: Drone, view: ViewDefinition, frames: number) {
   const target = drone.scene(view);
   const goals = new Map(target.nodes.map((node) => [node.id, node]));
   const layouts = new Map(
@@ -109,10 +103,6 @@ export function swarmOf(
       y: mix(at.y, swum[i + 1]![k]!.y, clock - i),
     }));
   });
-  const sweep = members
-    .map((_, i) => i)
-    .sort((a, b) => path[checkedAt]![a]!.x - path[checkedAt]![b]!.x);
-
   // The nodes land in a wave, the left-most first.
   const landing = new Map(
     [...target.nodes]
@@ -120,18 +110,9 @@ export function swarmOf(
       .map((node, i, all) => [node.id, (0.2 * i) / (all.length - 1)]),
   );
 
-  /**
-   * The swarm on `frame`, `t` of the way to the diagram. `checked` says how
-   * many frames ago each member's checkbox was due.
-   */
-  const scene = (
-    frame: number,
-    t: number,
-    checked: (member: number) => number,
-    shake: number,
-  ): DiagramScene => {
-    const at = path[frame]!.map(({ x, y }, i) => ({
-      x: origin.x + x + shake * Math.sin(i + frame * 1.5),
+  const scene = (frame: number, t: number): DiagramScene => {
+    const at = path[frame]!.map(({ x, y }) => ({
+      x: origin.x + x,
       y: origin.y + y,
     }));
     const boxes = new Map<number, Box>();
@@ -194,12 +175,6 @@ export function swarmOf(
       }
       boxes.set(member.index, box);
       nodes.push(node);
-      // Over the corner: a box this small has no room inside.
-      const opacity = 1 - during(t, 0, 0.2);
-      if (opacity > 0) {
-        for (const check of badge(node, checked(i), camera.zoom, 1 / 6))
-          nodes.push({ ...check, opacity });
-      }
     });
 
     // The connections of the swarm are straight, from edge to edge of the
@@ -249,8 +224,6 @@ export function swarmOf(
     camera,
     target,
     targetCamera: fit(target),
-    /** Where `member` comes in the verification, 0 the first and 1 the last. */
-    turn: (member: number) => sweep.indexOf(member) / (sweep.length - 1),
     scene,
   };
 }

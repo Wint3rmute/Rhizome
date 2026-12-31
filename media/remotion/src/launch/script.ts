@@ -12,132 +12,49 @@ export interface Line {
   seconds: number;
 }
 
-export const INTRO: Line[] = [
-  {
-    text: "Rhizome is a systems modeler. Let me tell you what that means.",
-    seconds: 3.6,
-  },
-  {
-    text: "Complex systems have a tendency to slip away from our grasp",
-    seconds: 3,
-  },
-  {
-    text: "Once they outgrow what one can fit in their head, it all just... melts away",
-    seconds: 3.6,
-  },
-  {
-    text: "We tried constraining the growth, the unending spreading of complexity in various ways",
-    seconds: 3.8,
-  },
-  { text: "Some keep it all in wikis, second brains", seconds: 2.4 },
-  {
-    text: "Others create huge hierarchies of Word documents, Alexandrian libraries of information",
-    seconds: 3.6,
-  },
-  {
-    text: "Hell, I've even seen a guy trying to track all of it in an Excel sheet",
-    seconds: 3.2,
-  },
-  {
-    text: "Unfortunately, those approaches simply don't work, no matter how hard you try.",
-    seconds: 3.4,
-  },
-  {
-    text: "It's the innate nature of those text-based knowledge bases. They can't keep up with complex and constantly changing systems.",
-    seconds: 4.8,
-  },
-  {
-    text: "Small local changes never propagate upwards, they're never checked",
-    seconds: 3.2,
-  },
-  {
-    text: "..and after the outdated documentation outgrows the real state of things, you can't make architecture refactors, as you no longer know what's going on",
-    seconds: 5.4,
-  },
-  { text: ">Just throw an LLM at it", seconds: 2 },
-  {
-    text: "Okay, but how will it know what's the ground truth about the system?",
-    seconds: 4,
-  },
-  { text: "Better solutions exist!", seconds: 2 },
-];
-
-/** The line whose last words click into place. */
-export const CLICK = {
-  before: "Rhizome will make it all",
-  clicked: "click together",
-  seconds: 4,
-};
-
-export type Action =
-  /** A swarm of small unlabeled boxes. */
-  | "cloud"
-  | "shake"
-  | "verify"
-  /** The swarm turns into the drone diagram. */
-  | "derive"
-  /** A change that verification finds fault with. */
-  | "alert";
-
 export interface Beat extends Line {
-  /** Views of the drone example to glide to, or what the cloud does. */
-  show: Action | { views: string[] };
+  show: "cloud" | "derive" | "perspectives" | "verify" | "sync" | "alert";
+  items?: string[];
 }
 
 export const OVERVIEW: Beat[] = [
+  { text: "Rhizome is a **systems modeler**.", seconds: 2.5, show: "cloud" },
   {
-    text: "Let's take a step back, think of a system as a **verifiable model** instead of a collection of written documents",
-    seconds: 5,
+    text: "It lets you create a virtual model of your system and **validate it**, before you build anything.",
+    seconds: 6,
     show: "cloud",
   },
   {
-    text: "Sure, it's hard to **see a system model**, it's kinda abstract...",
-    seconds: 4,
-    show: "shake",
+    text: "With Rhizome, you no longer have to maintain:",
+    seconds: 8,
+    show: "cloud",
+    items: [
+      "Multiple architecture diagrams",
+      "Interface control documents",
+      "Knowledge bases for your agents",
+    ],
   },
   {
-    text: "A system model is a **formal description** of a system: its components and connections between them",
-    seconds: 5.5,
-    show: "verify",
-  },
-  {
-    text: "From that model, you can **derive** views of the system",
-    seconds: 6,
+    text: "Rhizome can draw diagrams of your model on different **layers of abstraction**..",
+    seconds: 5,
     show: "derive",
   },
   {
-    text: "You can look into the system from multiple angles and levels of detail",
-    seconds: 4.5,
-    show: { views: ["flight-controller"] },
-  },
-  {
-    text: "And when you change something inside the model, you can **verify** whether the rest of the model still holds up together",
-    seconds: 7.5,
-    show: "alert",
-  },
-  {
-    text: "The defining characteristic of Rhizome is that changes can come top-down, from high-level architecture reworks...",
+    text: "..and from different **engineering perspectives**",
     seconds: 5.5,
-    show: { views: ["mission"] },
+    show: "perspectives",
   },
   {
-    text: "..and also bottom-up, from low-level refinement and decomposition",
-    seconds: 6,
-    show: { views: ["drone", "power-paths"] },
+    text: "And when you modify your system, all of those things don't drift away..",
+    seconds: 4.5,
+    show: "verify",
   },
-  {
-    text: "Let's talk specifics!",
-    seconds: 2.5,
-    show: { views: ["power-paths"] },
-  },
+  { text: "Rhizome keeps them **in sync**", seconds: 2.5, show: "sync" },
+  { text: "and warns if you **break anything!**", seconds: 6, show: "alert" },
 ];
 
 export const framesOf = (seconds: number): number => Math.round(seconds * FPS);
 
-export const INTRO_FRAMES = [...INTRO, CLICK].reduce(
-  (sum, line) => sum + framesOf(line.seconds),
-  0,
-);
 export const OVERVIEW_FRAMES = OVERVIEW.reduce(
   (sum, beat) => sum + framesOf(beat.seconds),
   0,
@@ -242,29 +159,3 @@ export const APPLICATION_FRAMES = [...APPLICATION, BATTERIES].reduce(
 );
 
 export const ENDING_FRAMES = framesOf(7);
-
-export const REVEAL_FRAMES = framesOf(OVERVIEW[OVERVIEW.length - 1]!.seconds);
-
-export const REVEAL_START = OVERVIEW_FRAMES - REVEAL_FRAMES;
-
-export interface CanvasTransform {
-  x: number;
-  y: number;
-  scale: number;
-}
-
-/** Stage pixels -> diagram units -> editor pixels, then open to the full window. */
-export function revealCrop(
-  stage: CanvasTransform,
-  editor: CanvasTransform,
-  progress: number,
-) {
-  const ratio = editor.scale / stage.scale;
-  const remaining = 1 - progress;
-  return {
-    x: (editor.x - stage.x * ratio) * remaining,
-    y: (editor.y - stage.y * ratio) * remaining,
-    width: CANVAS.width * ratio * remaining + SCREEN.width * progress,
-    height: CANVAS.height * ratio * remaining + SCREEN.height * progress,
-  };
-}

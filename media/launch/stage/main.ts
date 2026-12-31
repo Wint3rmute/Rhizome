@@ -12,7 +12,7 @@ import {
   ALERT_AT,
   OVERVIEW,
   framesOf,
-  type Action,
+  OVERVIEW_FRAMES,
   type Beat,
 } from "../../remotion/src/launch/script";
 import { badge } from "./badge";
@@ -23,16 +23,8 @@ import Stage from "./Stage.svelte";
 import { stage } from "./state.svelte";
 import { during, eased } from "./time";
 
-/** How long the swarm takes to become a diagram. */
-const MORPH_FRAMES = framesOf(3.6);
 /** How far the diagram moves over, in pixels, to make room for diagnostics. */
 const ROOM = 330;
-
-const startOf = (action: Action): number =>
-  OVERVIEW.slice(
-    0,
-    OVERVIEW.findIndex((beat) => beat.show === action),
-  ).reduce((sum, beat) => sum + framesOf(beat.seconds), 0);
 
 /** The names of the diagram come in with it; the swarm has none. */
 const words = (opacity: number) =>
@@ -40,11 +32,11 @@ const words = (opacity: number) =>
 
 /** Sets `window.launchFrame`, which puts a frame of the video on the stage. */
 function direct(drone: Drone): void {
-  const swarm = swarmOf(
+  const swarm = swarmOf(drone, drone.viewOf("drone"), OVERVIEW_FRAMES);
+  const controller = swarmOf(
     drone,
-    drone.viewOf("drone"),
-    startOf("derive") + MORPH_FRAMES + 1,
-    startOf("verify") + framesOf(3),
+    drone.viewOf("flight-controller"),
+    OVERVIEW_FRAMES,
   );
   /** The labels of the components that the warnings are about. */
   const orphaned = new Set(
@@ -55,15 +47,15 @@ function direct(drone: Drone): void {
     Object.assign(stage, { viewKey, scene, camera });
 
   /** The change to the view on the stage, and what verification makes of it. */
-  const alert = (since: number, length: number) => {
+  const verify = (since: number, length: number, broken: boolean) => {
     const at = since / length;
-    const view = drone.viewOf(stage.viewKey);
+    const view = drone.viewOf("flight-controller");
     const full = drone.scene(view);
     const cut = drone.scene(view, "after");
     const camera = fit(full);
     // The connections go, and then the model is checked.
     const kept = new Set(cut.edges.map((edge) => edge.id));
-    const gone = during(at, 0.12, 0.2);
+    const gone = broken ? during(at, 0.12, 0.2) : 0;
     const scene =
       gone === 1
         ? cut
@@ -80,14 +72,14 @@ function direct(drone: Drone): void {
     const nodes = scene.nodes.flatMap((node): DiagramNode[] => {
       const turn = order.indexOf(node.id) / Math.max(1, order.length - 1);
       const due = since - length * (0.28 + 0.2 * turn);
-      const warned = orphaned.has(node.id.split("/").at(-1)!);
+      const warned = broken && orphaned.has(node.id.split("/").at(-1)!);
       const checks = badge(node, due, camera.zoom, 0.75, warned);
       const amber = warned && checks.length > 0;
       return [amber ? { ...node, color: "amber" } : node, ...checks];
     });
-    const aside = eased(at, ALERT_AT - 0.06, ALERT_AT + 0.08);
+    const aside = broken ? eased(at, ALERT_AT - 0.06, ALERT_AT + 0.08) : 0;
     show(
-      stage.viewKey,
+      "flight-controller",
       { ...scene, nodes },
       { ...camera, x: camera.x - (ROOM * aside) / camera.zoom },
     );
@@ -100,41 +92,29 @@ function direct(drone: Drone): void {
     since: number,
     length: number,
   ) => {
-    const at = since / length;
-    if (action === "derive") {
-      const t = during(since, 0, MORPH_FRAMES);
-      words(during(t, 0.72, 1));
-      if (t < 1) {
-        show(
-          "swarm",
-          swarm.scene(frame, t, () => Infinity, 0),
-          blendCamera(swarm.camera, swarm.targetCamera, eased(t, 0.08, 0.8)),
-        );
-      } else if (stage.viewKey !== "drone") {
-        show("drone", swarm.target, swarm.targetCamera);
-      }
-    } else if (typeof action === "object") {
+    if (action === "verify" || action === "sync" || action === "alert") {
       words(1);
-      const { views } = action;
-      const name =
-        views[Math.min(views.length - 1, Math.floor(at * views.length))]!;
-      if (name !== stage.viewKey) show(name, drone.scene(drone.viewOf(name)));
-    } else if (action === "alert") {
-      words(1);
-      alert(since, length);
-    } else {
-      words(0);
-      const shake =
-        action === "shake" && at > 0.62 && at < 0.82
-          ? 5 * Math.sin(((at - 0.62) / 0.2) * Math.PI)
-          : 0;
-      // One checkbox after another, left to right.
-      const checked = (member: number) =>
-        action === "verify"
-          ? since - length * (0.25 + 0.6 * swarm.turn(member))
-          : 0;
-      show("swarm", swarm.scene(frame, 0, checked, shake), swarm.camera);
+      verify(action === "sync" ? length : since, length, action === "alert");
+      return;
     }
+    // Hold the drone for two seconds, then reverse its morph before
+    // the same moving cloud resolves into the controller.
+    const returning = action === "perspectives" && since < framesOf(1.5);
+    const target = action === "perspectives" && !returning ? controller : swarm;
+    const t =
+      action === "cloud"
+        ? 0
+        : action === "derive"
+          ? during(since, 0, length - framesOf(2))
+          : returning
+            ? 1 - during(since, 0, framesOf(1.5))
+            : during(since, framesOf(1.5), framesOf(4));
+    words(during(t, 0.72, 1));
+    show(
+      "swarm",
+      t === 1 ? target.target : target.scene(frame, t),
+      blendCamera(target.camera, target.targetCamera, eased(t, 0.08, 0.8)),
+    );
   };
 
   window.launchFrame = (frame: number) => {
