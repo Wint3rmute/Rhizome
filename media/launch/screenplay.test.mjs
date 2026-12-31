@@ -15,3 +15,17 @@ test("the opening follows the screenplay in order", () => {
   ]);
   assert.equal(captions.join(" ").replaceAll("**", ""), lines.join(" "));
 });
+
+test("the drone and returning cloud each hold for one second", async () => {
+  const { droneProgress, framesOf } =
+    await import("../remotion/src/launch/script.ts");
+  const beat = OVERVIEW.find((b) => b.show === "derive");
+  const progress = Array.from({ length: framesOf(beat.seconds) }, (_, i) =>
+    droneProgress(i),
+  );
+  assert.equal(progress.filter((t) => t === 1).length, framesOf(1));
+  assert.equal(
+    progress.length - 1 - progress.findLastIndex((t) => t > 0),
+    framesOf(1),
+  );
+});

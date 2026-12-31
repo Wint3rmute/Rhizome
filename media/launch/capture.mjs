@@ -50,7 +50,7 @@ const browser = await chromium.launch({
   args: JSON.parse(process.env.LAUNCH_BROWSER_ARGS ?? "[]"),
 });
 try {
-  const { CANVAS, FPS, OVERVIEW_FRAMES, OVERVIEW, framesOf } =
+  const { CANVAS, FPS, DRONE_STILL, OVERVIEW_FRAMES, OVERVIEW, framesOf } =
     await server.ssrLoadModule(
       path.join(root, "media/remotion/src/launch/script.ts"),
     );
@@ -83,9 +83,10 @@ try {
   await page.clock.pauseAt(60_000);
 
   if (snapshots) {
-    // Jump to the settled diagram at the end of each named beat.
+    // The drone returns to the cloud before its caption ends.
     let end = 0;
     for (const { show, seconds } of OVERVIEW) {
+      const start = end;
       end += framesOf(seconds);
       const name =
         show === "derive"
@@ -94,7 +95,10 @@ try {
             ? "02-flight-controller.png"
             : null;
       if (!name) continue;
-      await page.evaluate((n) => window.launchFrame(n), end - 1);
+      await page.evaluate(
+        (n) => window.launchFrame(n),
+        show === "derive" ? start + DRONE_STILL : end - 1,
+      );
       await page.clock.runFor(2000);
       await page.screenshot({ path: path.join(snapshots, name) });
     }
