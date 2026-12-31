@@ -3,6 +3,7 @@
 // (launch/stage/) in a browser whose clock it steps, so every frame is exact.
 // Needs the WASM package (`just wasm`) and web/'s dependencies.
 
+import { saveCamera } from "./camera.mjs";
 import { createRequire } from "node:module";
 import { mkdir, rm } from "node:fs/promises";
 import { fileURLToPath } from "node:url";
@@ -50,7 +51,7 @@ const browser = await chromium.launch({
   args: JSON.parse(process.env.LAUNCH_BROWSER_ARGS ?? "[]"),
 });
 try {
-  const { CANVAS, FPS, DRONE_STILL, OVERVIEW_FRAMES, OVERVIEW, framesOf } =
+  const { CANVAS, FPS, DRONE_STILL, REVEAL_START, OVERVIEW, framesOf } =
     await server.ssrLoadModule(
       path.join(root, "media/remotion/src/launch/script.ts"),
     );
@@ -106,7 +107,7 @@ try {
     await rm(out, { recursive: true, force: true });
     await mkdir(out, { recursive: true });
 
-    for (let frame = 0; frame < OVERVIEW_FRAMES; frame++) {
+    for (let frame = 0; frame <= REVEAL_START; frame++) {
       await page.evaluate((n) => window.launchFrame(n), frame);
       await page.clock.runFor(
         Math.round(((frame + 1) * 1000) / FPS) -
@@ -117,7 +118,8 @@ try {
       });
     }
 
-    console.log(`filmed ${OVERVIEW_FRAMES} frames into ${out}`);
+    await saveCamera(page.locator("svg.diagram-stage"), out);
+    console.log(`filmed ${REVEAL_START + 1} frames into ${out}`);
   }
   // The app's diagnostics panel, sharp enough to be shown large.
   const card = await open({ deviceScaleFactor: 3 });

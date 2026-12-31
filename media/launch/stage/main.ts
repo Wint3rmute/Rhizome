@@ -122,6 +122,11 @@ function direct(drone: Drone): void {
       }
       start += length;
     }
+    // Match the first view filmed by screens.mjs before pulling back.
+    if (stage.viewKey !== "power-paths") {
+      words(1);
+      show("power-paths", drone.scene(drone.viewOf("power-paths")));
+    }
   };
 }
 
