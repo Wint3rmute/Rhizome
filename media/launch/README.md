@@ -42,10 +42,10 @@ Elegant large fonts. Solid colors matching DESIGN.md.
 
 > Rhizome can draw diagrams of your model on different layers of abstraction..
 
-
 // System model smoothly transitions to the `drone.hcl` view from the Drone examples:
 // the boxes grow and take their colors, the connections are routed, names come last.
-// After 2 seconds, it goes back to the unstructured cloud of components.
+// After 1 second, it goes back to the unstructured cloud of components.
+// After 1 second of unstructured cloud view, next text segment.
 
 > ..and from different engineering perspectives
 
@@ -54,15 +54,15 @@ Elegant large fonts. Solid colors matching DESIGN.md.
 > And when you modify your system, all of those things don't drift away..
 
 // Checkboxes pop onto the top-left corners of the boxes, one by one from left to
-// right, indicating that they undergo a verification process
+// right, indicating that they undergo a verification process. Checkboxes stay in the model!
 
 > Rhizome keeps them in sync
 
 > and warns if you break anything!
 
-// Two connections of the flight controller disappear. Verification pops checkboxes
-// again, warnings on the components left loose, and the app's Diagnostics panel
-// lists what the compiler says about them.
+// Two connection of the flight controller disappears. One of verification
+// checkboxes turns into a warning on the component left loose, and the app's
+// Diagnostics panel lists what the compiler says about them.
 
 ### Application
 
