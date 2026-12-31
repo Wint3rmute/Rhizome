@@ -2,7 +2,7 @@
 // remotion/public/launch/. It serves web/ without a backend, so the projects
 // live in the browser, and steps the browser's clock so every frame is exact.
 // `--draft` films at half the size. Needs the same as capture.mjs.
-import { saveCamera } from "./camera.mjs";
+
 import { createRequire } from "node:module";
 import { mkdir, rm } from "node:fs/promises";
 import { fileURLToPath } from "node:url";
@@ -137,8 +137,7 @@ try {
     const out = path.join(root, "media/remotion/public/launch", shot.name);
     await rm(out, { recursive: true, force: true });
     await mkdir(out, { recursive: true });
-    if (shot.name === "modeling")
-      await saveCamera(page.getByTestId("diagram-canvas"), out);
+
     const frames = framesOf(shot.seconds);
     const due = new Map(
       Object.entries(actions).map(([at, act]) => [
