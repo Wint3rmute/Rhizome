@@ -120,9 +120,9 @@ Elegant large fonts. Solid colors matching DESIGN.md.
 
 "This is Rhizome’s **modeling interface**."
 
-// Select the flight controller, then switch to drone.hcl and mission.hcl.
+// Hold the View inspector through the callouts, then switch to drone.hcl and mission.hcl.
 // Arrow from the left, pointing left panel "views & components browser ->"
-// Arrow from the right, pointing on right panel "<- component inspector"
+// Arrow from the right, pointing on right panel "<- Inspector"
 // Arrow from the bottom, pointing at the diagram canvas "system model"
 
 "Behind every view is the same **code-based model**."
