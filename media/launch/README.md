@@ -107,6 +107,9 @@ Elegant large fonts. Solid colors matching DESIGN.md.
 
 "Let's talk specifics!"
 
+// Pull back from power-paths.hcl to reveal the Modeling workspace around
+// the same diagram. Keep the window in place as the next caption arrives.
+
 ### Application
 
 // Note for all application screenshots/videos to demo: 
@@ -115,18 +118,16 @@ Elegant large fonts. Solid colors matching DESIGN.md.
 
 // When described in screenplay, annotated arrows with labels shall appear, spinning in the same reference frame as the screenshots.
 
-"While the core system model is **code-based** - formalized, verifiable..."
+"This is Rhizome’s **modeling interface**."
 
-// HCL lines scroll in a minimalist window below the text
-
-"You can interact with it using a modeling interface!"
-
-// Modeling interface video fades in
+// Select the flight controller, then switch to drone.hcl and mission.hcl.
 // Arrow from the left, pointing left panel "views & components browser ->"
 // Arrow from the right, pointing on right panel "<- component inspector"
 // Arrow from the bottom, pointing at the diagram canvas "system model"
 
-// Modeling interface performs a transition from one system model to another, then fades out
+"Behind every view is the same **code-based model**."
+
+// HCL lines scroll in a minimalist window below the text
 
 "Audit connections inside your system, see how business actions are broken down to low-level protocols"
 

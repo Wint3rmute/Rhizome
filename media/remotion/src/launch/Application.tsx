@@ -32,7 +32,7 @@ import {
   FPS,
   PROMPT,
   SCREEN,
-  SHOTS,
+  APPLICATION,
   type Callout,
   type Line,
   type Shot,
@@ -42,7 +42,8 @@ import { FONT, Slide, clamp, marked, textStyle } from "./text";
 
 const { colors } = tokens;
 const MONO = "'JetBrains Mono Variable', ui-monospace, monospace";
-const LIFT = "0 30px 80px rgba(13,13,13,0.14), 0 4px 16px rgba(13,13,13,0.08)";
+export const LIFT =
+  "0 30px 80px rgba(13,13,13,0.14), 0 4px 16px rgba(13,13,13,0.08)";
 
 const Heading: React.FC<{ line: Line; size?: number }> = ({
   line,
@@ -67,8 +68,9 @@ const Heading: React.FC<{ line: Line; size?: number }> = ({
 );
 
 /** Fades its contents in at the start of a part, and out at its end. */
-const useFade = (frames: number): number => {
+const useFade = (frames: number, revealed = false): number => {
   const frame = useCurrentFrame();
+  if (revealed && frame < 18) return 1;
   return interpolate(frame, [0, 18, frames - 10, frames], [0, 1, 1, 0], {
     ...clamp,
     easing: Easing.inOut(Easing.quad),
@@ -81,10 +83,11 @@ const Slab: React.FC<{
   width: number;
   height: number;
   top: number;
+  revealed?: boolean;
   children: React.ReactNode;
-}> = ({ frames, width, height, top, children }) => {
+}> = ({ frames, width, height, top, children, revealed }) => {
   const frame = useCurrentFrame();
-  const opacity = useFade(frames);
+  const opacity = useFade(frames, revealed);
   const turn = interpolate(frame, [0, frames], [-7, 7], clamp);
   return (
     <div
@@ -158,7 +161,7 @@ const CodeWindow: React.FC = () => {
   );
 };
 
-const SCREEN_WIDTH = 1100;
+export const SCREEN_WIDTH = 1100;
 const SCREEN_HEIGHT = (SCREEN_WIDTH * SCREEN.height) / SCREEN.width;
 const ARROW = 70;
 
@@ -256,6 +259,7 @@ const Screen: React.FC<{ shot: Shot }> = ({ shot }) => {
       width={SCREEN_WIDTH}
       height={SCREEN_HEIGHT}
       top={250}
+      revealed={shot.name === "modeling"}
     >
       <Img
         src={staticFile(
@@ -503,17 +507,13 @@ const Batteries: React.FC = () => {
 
 export const Application: React.FC = () => (
   <Series>
-    <Series.Sequence durationInFrames={framesOf(CODE.seconds)}>
-      <Heading line={CODE} />
-      <CodeWindow />
-    </Series.Sequence>
-    {SHOTS.map((shot) => (
+    {APPLICATION.map((part) => (
       <Series.Sequence
-        key={shot.name}
-        durationInFrames={framesOf(shot.seconds)}
+        key={part.text}
+        durationInFrames={framesOf(part.seconds)}
       >
-        <Heading line={shot} size={shot.text.length > 70 ? 48 : 56} />
-        <Screen shot={shot} />
+        <Heading line={part} size={part.text.length > 70 ? 48 : 56} />
+        {"name" in part ? <Screen shot={part} /> : <CodeWindow />}
       </Series.Sequence>
     ))}
     <Series.Sequence durationInFrames={framesOf(BATTERIES.seconds)}>

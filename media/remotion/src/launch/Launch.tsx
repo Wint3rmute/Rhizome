@@ -1,10 +1,12 @@
 // The product launch video (media/launch/README.md).
 // Its diagrams and screens are the app itself, filmed beforehand into
 // public/launch/ by media/launch/capture.mjs and screens.mjs.
+import { useState, useEffect } from "react";
 import "@fontsource-variable/inter/wght.css";
 import {
   AbsoluteFill,
   Composition,
+  useDelayRender,
   Easing,
   Img,
   Sequence,
@@ -18,6 +20,11 @@ import tokens from "../../../../design/tokens.json";
 import {
   ALERT_AT,
   CANVAS,
+  REVEAL_FRAMES,
+  REVEAL_START,
+  SCREEN,
+  revealCrop,
+  type CanvasTransform,
   CLICK,
   FPS,
   INTRO,
@@ -29,7 +36,7 @@ import {
   framesOf,
 } from "./script";
 import { Slide, clamp, marked, textStyle } from "./text";
-import { Application } from "./Application";
+import { Application, LIFT, SCREEN_WIDTH } from "./Application";
 import { Ending } from "./Ending";
 import { FIELD, Field } from "./Field";
 
@@ -128,6 +135,85 @@ const Intro: React.FC = () => (
   </>
 );
 
+const camera = async (name: string): Promise<CanvasTransform> => {
+  const response = await fetch(staticFile(`launch/${name}/camera.json`));
+  if (!response.ok)
+    throw new Error(`Missing ${name} capture. Run just launch-video.`);
+  return response.json();
+};
+
+const turnAt = (frame: number) => 3 * Math.sin(frame / (FPS * 3));
+const stageWidth = 1700;
+
+const Reveal: React.FC<{ frame: number }> = ({ frame }) => {
+  const { delayRender, continueRender, cancelRender } = useDelayRender();
+  const [cameras, setCameras] = useState<[CanvasTransform, CanvasTransform]>();
+  useEffect(() => {
+    const handle = delayRender();
+    Promise.all([camera("overview"), camera("modeling")]).then((pair) => {
+      setCameras(pair);
+      continueRender(handle);
+    }, cancelRender);
+  }, [delayRender, continueRender, cancelRender]);
+  if (!cameras) return null;
+  const [stage, editor] = cameras;
+  const t = interpolate(frame, [3, REVEAL_FRAMES - 4], [0, 1], {
+    ...clamp,
+    easing: Easing.inOut(Easing.cubic),
+  });
+  const mix = (a: number, b: number) => a + (b - a) * t;
+  const start = revealCrop(stage, editor, 0);
+  const crop = revealCrop(stage, editor, t);
+  // Both shots have nearly the same height. Keep it steady as the
+  // crop widens vertically so the diagram never dips below the frame.
+  const height = mix(
+    (stageWidth * CANVAS.height) / CANVAS.width,
+    (SCREEN_WIDTH * SCREEN.height) / SCREEN.width,
+  );
+  const scale = height / crop.height;
+  const width = crop.width * scale;
+  // The two images share a coordinate system. Dissolve only the canvas
+  // surface while the toolbars and sidebars enter from outside the crop.
+  return (
+    <div
+      style={{
+        position: "absolute",
+        overflow: "hidden",
+        background: "#fff",
+        width,
+        height,
+        left: (1920 - width) / 2,
+        top: mix(376, 250),
+        transform: `perspective(${mix(2400, 2600)}px) rotateX(${mix(5, 0)}deg) rotateY(${mix(turnAt(REVEAL_START + frame), -7)}deg)`,
+        boxShadow: LIFT,
+      }}
+    >
+      <Img
+        src={staticFile("launch/modeling/00000.jpg")}
+        style={{
+          position: "absolute",
+          left: -crop.x * scale,
+          top: -crop.y * scale,
+          width: SCREEN.width * scale,
+          height: SCREEN.height * scale,
+        }}
+      />
+      <Img
+        src={staticFile(
+          `launch/overview/${String(REVEAL_START).padStart(5, "0")}.png`,
+        )}
+        style={{
+          position: "absolute",
+          left: (start.x - crop.x) * scale,
+          top: (start.y - crop.y) * scale,
+          width: start.width * scale,
+          opacity: interpolate(t, [0, 0.25], [1, 0], clamp),
+        }}
+      />
+    </div>
+  );
+};
+
 /** The captured canvas, as a slab that floats and slowly turns. */
 const Canvas: React.FC = () => {
   const frame = useCurrentFrame();
@@ -135,8 +221,9 @@ const Canvas: React.FC = () => {
     ...clamp,
     easing: Easing.out(Easing.cubic),
   });
-  const turn = 3 * Math.sin(frame / (FPS * 3));
-  const width = 1700;
+  if (frame >= REVEAL_START) return <Reveal frame={frame - REVEAL_START} />;
+  const turn = turnAt(frame);
+  const width = stageWidth;
   return (
     <Img
       src={staticFile(`launch/overview/${String(frame).padStart(5, "0")}.png`)}
@@ -148,8 +235,7 @@ const Canvas: React.FC = () => {
         height: (width * CANVAS.height) / CANVAS.width,
         opacity: appear,
         transform: `perspective(2400px) translateY(${60 * (1 - appear)}px) rotateX(5deg) rotateY(${turn}deg)`,
-        boxShadow:
-          "0 30px 80px rgba(13,13,13,0.10), 0 4px 16px rgba(13,13,13,0.06)",
+        boxShadow: LIFT,
       }}
     />
   );
@@ -192,7 +278,7 @@ const Overview: React.FC = () => (
           <div
             style={{
               position: "absolute",
-              top: 60,
+              top: beat === OVERVIEW[OVERVIEW.length - 1] ? 0 : 60,
               left: 160,
               right: 160,
               height: 260,
