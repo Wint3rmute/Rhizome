@@ -351,6 +351,23 @@ fn watch_follows_the_scripts_folder() {
     watch.wait_for("edited again");
 }
 
+#[test]
+fn watch_stops_cleanly_on_ctrl_c() {
+    let project = tempfile::tempdir().expect("tempdir project");
+    std::fs::write(project.path().join("main.hcl"), "system \"s\" {}\n").expect("write main.hcl");
+
+    let mut watch = Watch::start(project.path());
+    watch.wait_for("0 errors");
+    let interrupt = std::process::Command::new("sh")
+        .args(["-c", "kill -INT \"$0\"", &watch.child.id().to_string()])
+        .status()
+        .expect("sh runs");
+    assert!(interrupt.success());
+
+    watch.wait_for("Stopped watching.");
+    assert!(watch.child.wait().expect("wait").success());
+}
+
 /// Write one LSP message (`Content-Length` framing) to `stdin`.
 fn send_lsp(stdin: &mut impl std::io::Write, message: &serde_json::Value) {
     let body = message.to_string();

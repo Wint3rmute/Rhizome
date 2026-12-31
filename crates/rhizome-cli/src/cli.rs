@@ -11,6 +11,7 @@ use std::time::{Duration, Instant};
 use anyhow::Context as _;
 use clap::{Parser, Subcommand};
 use rhizome_server::events::Origin;
+use tokio::signal::unix::{SignalKind, signal};
 
 use rhizome_core::{
     CategoryScore, Diagnostic, DiagnosticCode, Model, ScoreReport, Source, WarningLevel,
@@ -752,9 +753,7 @@ pub fn run(cli: &Cli) -> i32 {
 
     if cmd == CommandKind::Watch {
         let running = Arc::new(AtomicBool::new(true));
-        let r = running.clone();
-        // Best-effort: a second call (e.g. in parallel tests) returns an error we can ignore.
-        let _ = ctrlc::set_handler(move || r.store(false, Ordering::SeqCst));
+        stop_on_interrupt(Arc::clone(&running));
         return run_watch(cli, path, color, &running);
     }
 
@@ -1043,6 +1042,22 @@ async fn print_sign_in_link(
 }
 
 // ── Watch ─────────────────────────────────────────────────────────────────────
+
+/// Clears `running` on Ctrl-C. The signal is taken over before this returns,
+/// so no later Ctrl-C ends the process by itself. If the system refuses, Ctrl-C
+/// keeps doing that.
+fn stop_on_interrupt(running: Arc<AtomicBool>) {
+    let Ok(runtime) = tokio::runtime::Runtime::new() else {
+        return;
+    };
+    let Ok(mut interrupt) = runtime.block_on(async { signal(SignalKind::interrupt()) }) else {
+        return;
+    };
+    std::thread::spawn(move || {
+        runtime.block_on(interrupt.recv());
+        running.store(false, Ordering::SeqCst);
+    });
+}
 
 /// Run the build pipeline once, then re-run it every time an `.hcl` file in
 /// `path` or a script under its `scripts/` is created, modified, or deleted.

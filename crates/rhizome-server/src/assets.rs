@@ -14,7 +14,7 @@ use rust_embed::Embed;
 /// deliberately no `index.html`); the set always contains it — either the
 /// real app or the placeholder written by build.rs.
 #[derive(Embed)]
-#[folder = "$CARGO_MANIFEST_DIR/../../web/build"]
+#[folder = "../../web/build"]
 pub struct StaticAssets;
 
 #[cfg(rhizome_has_embedded_assets)]
