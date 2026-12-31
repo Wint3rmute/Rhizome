@@ -24,91 +24,45 @@ Elegant large fonts. Solid colors matching DESIGN.md.
 
 ### Intro
 
-"Rhizome is a systems modeler. Let me tell you what that means."
-
-// Below the text, from here to the question about ground truth: a row of dots
-// drifts apart, turns into wiki pages, then Word documents, then Excel sheets.
-// The files get "STALE" badges, and a confused bot wanders between them.
-
-"Complex systems have a tendency to slip away from our grasp"
-
-"Once they outgrow what one can fit in their head, it all just... melts away"
-
-"We tried constraining the growth, the unending spreading of complexity in various ways"
-
-"Some keep it all in wikis, second brains"
-
-"Others create huge hierarchies of Word documents, Alexandrian libraries of information"
-
-"Hell, I've even seen a guy trying to track all of it in an Excel sheet"
-
-"Unfortunately, those approaches simply don't work, no matter how hard you try."
-
-"It's the innate nature of those text-based knowledge bases. They can't keep up with complex and constantly changing systems."
-
-"Small local changes never propagate upwards, they're never checked"
-
-"..and after the outdated documentation outgrows the real state of things, you can't make architecture refactors, as you no longer know what's going on"
-
-">Just throw an LLM at it"
-
-"Okay, but how will it know what's the ground truth about the system?"
-
-"Better solutions exist!"
-
-// The "click together" part is colored, slightly too high and a bit rotated.
-// It clicks into place with the rest of the text, with a satisfying clicky animation"
-"Rhizome will make it all click together"
-
-
-### Overview
+> Rhizome is a systems modeler. It lets you create a virtual model of your system and validate it, before you build anything.
 
 // Text/commentary appears at the top of the screen, model system animation will take the bottom half.
 // Model visualisations shall be **actual models from Rhizome app**, with a gentle grid behind them, also from Rhizome app
-
-"Let's take a step back, think of a system as a **verifiable model** instead of a collection of written documents"
 
 // System model animation starts. An unstructured, cramped cloud of the drone's
 // components floats in the bottom half of the screen: small boxes with their
 // icon alone, joined by thin lines. They drift slowly around each other, like a
 // fish school or an animation of a large graph
 
-"Sure, it's hard to **see a system model**, it's kinda abstract..."
+> With Rhizome, you no longer have to maintain:
+>
+> - Multiple architecture diagrams
+> - Interface control documents
+> - Knowledge bases for your agents
 
-// Nodes in the system model shake gently once when "abstract" appears, as if they agree with it
+> Rhizome can draw diagrams of your model on different layers of abstraction..
 
-"A system model is a **formal description** of a system: its components and connections between them"
+
+// System model smoothly transitions to the `drone.hcl` view from the Drone examples:
+// the boxes grow and take their colors, the connections are routed, names come last.
+// After 2 seconds, it goes back to the unstructured cloud of components.
+
+> ..and from different engineering perspectives
+
+// Cloud model smoothly transitions to the `flight-controller.hcl` view from the Drone examples.
+
+> And when you modify your system, all of those things don't drift away..
 
 // Checkboxes pop onto the top-left corners of the boxes, one by one from left to
 // right, indicating that they undergo a verification process
 
-"From that model, you can **derive** views of the system"
+> Rhizome keeps them in sync
 
-// System model smoothly transitions to the `drone.hcl` view from the Drone examples:
-// the boxes grow and take their colors, the connections are routed, names come last.
-
-"You can look into the system from multiple angles and levels of detail"
-
-// System model smoothly transitions to the `flight-controller.hcl` view from the Drone examples.
-
-"And when you change something inside the model, you can **verify** whether the rest of the model still holds up together"
+> and warns if you break anything!
 
 // Two connections of the flight controller disappear. Verification pops checkboxes
 // again, warnings on the components left loose, and the app's Diagnostics panel
 // lists what the compiler says about them.
-
-"The defining characteristic of Rhizome is that changes can come top-down, from high-level architecture reworks..."
-
-// System model morphs into the `mission.hcl` drone example
-
-"..and also bottom-up, from low-level refinement and decomposition"
-
-// System model morphs into `drone.hcl`, then `power-paths.hcl`
-
-"Let's talk specifics!"
-
-// Pull back from power-paths.hcl to reveal the Modeling workspace around
-// the same diagram. Keep the window in place as the next caption arrives.
 
 ### Application
 
