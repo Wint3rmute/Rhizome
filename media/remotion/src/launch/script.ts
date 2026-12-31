@@ -17,6 +17,19 @@ export interface Beat extends Line {
   items?: string[];
 }
 
+export const framesOf = (seconds: number): number => Math.round(seconds * FPS);
+
+const draw = framesOf(3);
+const hold = framesOf(1);
+const reverse = framesOf(1.5);
+const cloud = framesOf(1);
+export const DRONE_STILL = draw + Math.floor(hold / 2);
+export function droneProgress(frame: number): number {
+  if (frame < draw) return frame / draw;
+  if (frame < draw + hold) return 1;
+  return Math.max(0, 1 - (frame - draw - hold + 1) / (reverse + 1));
+}
+
 export const OVERVIEW: Beat[] = [
   { text: "Rhizome is a **systems modeler**.", seconds: 2.5, show: "cloud" },
   {
@@ -36,12 +49,12 @@ export const OVERVIEW: Beat[] = [
   },
   {
     text: "Rhizome can draw diagrams of your model on different **layers of abstraction**..",
-    seconds: 5,
+    seconds: (draw + hold + reverse + cloud) / FPS,
     show: "derive",
   },
   {
     text: "..and from different **engineering perspectives**",
-    seconds: 5.5,
+    seconds: 4,
     show: "perspectives",
   },
   {
@@ -52,8 +65,6 @@ export const OVERVIEW: Beat[] = [
   { text: "Rhizome keeps them **in sync**", seconds: 2.5, show: "sync" },
   { text: "and warns if you **break anything!**", seconds: 6, show: "alert" },
 ];
-
-export const framesOf = (seconds: number): number => Math.round(seconds * FPS);
 
 export const OVERVIEW_FRAMES = OVERVIEW.reduce(
   (sum, beat) => sum + framesOf(beat.seconds),

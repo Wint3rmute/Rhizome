@@ -10,6 +10,7 @@ import type {
 } from "../../../web/src/routes/projects/[namespace]/[project]/modeling/scene";
 import {
   ALERT_AT,
+  droneProgress,
   OVERVIEW,
   framesOf,
   OVERVIEW_FRAMES,
@@ -38,10 +39,9 @@ function direct(drone: Drone): void {
     drone.viewOf("flight-controller"),
     OVERVIEW_FRAMES,
   );
-  /** The labels of the components that the warnings are about. */
-  const orphaned = new Set(
-    drone.warnings.map(({ message }) => message.split("`")[1]!),
-  );
+  // Both removed connections originate at the MCU. Highlight it once
+  // while the diagnostics card lists all affected components.
+  const warning = "mission/drone/flight-controller/mcu";
 
   const show = (viewKey: string, scene: DiagramScene, camera = fit(scene)) =>
     Object.assign(stage, { viewKey, scene, camera });
@@ -71,8 +71,8 @@ function direct(drone: Drone): void {
       .map((node) => node.id);
     const nodes = scene.nodes.flatMap((node): DiagramNode[] => {
       const turn = order.indexOf(node.id) / Math.max(1, order.length - 1);
-      const due = since - length * (0.28 + 0.2 * turn);
-      const warned = broken && orphaned.has(node.id.split("/").at(-1)!);
+      const due = broken ? length : since - length * (0.28 + 0.2 * turn);
+      const warned = gone === 1 && node.id === warning;
       const checks = badge(node, due, camera.zoom, 0.75, warned);
       const amber = warned && checks.length > 0;
       return [amber ? { ...node, color: "amber" } : node, ...checks];
@@ -97,18 +97,13 @@ function direct(drone: Drone): void {
       verify(action === "sync" ? length : since, length, action === "alert");
       return;
     }
-    // Hold the drone for two seconds, then reverse its morph before
-    // the same moving cloud resolves into the controller.
-    const returning = action === "perspectives" && since < framesOf(1.5);
-    const target = action === "perspectives" && !returning ? controller : swarm;
+    const target = action === "perspectives" ? controller : swarm;
     const t =
       action === "cloud"
         ? 0
         : action === "derive"
-          ? during(since, 0, length - framesOf(2))
-          : returning
-            ? 1 - during(since, 0, framesOf(1.5))
-            : during(since, framesOf(1.5), framesOf(4));
+          ? droneProgress(since)
+          : during(since, 0, framesOf(2.5));
     words(during(t, 0.72, 1));
     show(
       "swarm",
