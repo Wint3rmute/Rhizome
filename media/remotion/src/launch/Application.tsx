@@ -68,9 +68,9 @@ const Heading: React.FC<{ line: Line; size?: number }> = ({
 );
 
 /** Fades its contents in at the start of a part, and out at its end. */
-const useFade = (frames: number): number => {
+const useFade = (frames: number, revealed = false): number => {
   const frame = useCurrentFrame();
-
+  if (revealed && frame < 18) return 1;
   return interpolate(frame, [0, 18, frames - 10, frames], [0, 1, 1, 0], {
     ...clamp,
     easing: Easing.inOut(Easing.quad),
@@ -83,11 +83,11 @@ const Slab: React.FC<{
   width: number;
   height: number;
   top: number;
-
+  revealed?: boolean;
   children: React.ReactNode;
-}> = ({ frames, width, height, top, children }) => {
+}> = ({ frames, width, height, top, children, revealed }) => {
   const frame = useCurrentFrame();
-  const opacity = useFade(frames);
+  const opacity = useFade(frames, revealed);
   const turn = interpolate(frame, [0, frames], [-7, 7], clamp);
   return (
     <div
@@ -259,6 +259,7 @@ const Screen: React.FC<{ shot: Shot }> = ({ shot }) => {
       width={SCREEN_WIDTH}
       height={SCREEN_HEIGHT}
       top={250}
+      revealed={shot.name === "modeling"}
     >
       <Img
         src={staticFile(

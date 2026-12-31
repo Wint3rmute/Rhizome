@@ -66,8 +66,13 @@ Elegant large fonts. Solid colors matching DESIGN.md.
 
 ### Application
 
-// Note for all application screenshots/videos to demo: 
-// They shall fade in using a gentle fade-in, with a 3D slow spin animation (in the vertical axis).
+// Keep the model on screen as Diagnostics clears. Smoothly move from the
+// flight controller to power-paths.hcl (1.6 s). Pull back over 2 s to reveal
+// the Modeling workspace around that same diagram. Keep the nodes aligned
+// as the toolbars and sidebars come into view. No cut or fade to white.
+// Hold the full window in place as “This is Rhizome’s modeling interface” appears.
+//
+// Fade in subsequent screens gently. All screens slowly rotate about the vertical axis.
 // There shall be a minimal shadow below each screenshot/video, as if it's levitating above a solid white surface.
 
 // When described in screenplay, annotated arrows with labels shall appear, spinning in the same reference frame as the screenshots.
