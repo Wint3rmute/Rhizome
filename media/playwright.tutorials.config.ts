@@ -19,7 +19,7 @@ if (!fontconfig) {
 
 export default defineConfig({
   testDir: "./tutorials",
-  testMatch: "*.tutorial.ts",
+  testMatch: ["*.tutorial.ts", "*.frames.ts"],
   outputDir: "./test-results/tutorials",
   snapshotPathTemplate: "./videos/{arg}{ext}",
   retries: 0,

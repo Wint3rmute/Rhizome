@@ -45,11 +45,15 @@ const server = await createServer({
 });
 await server.listen();
 
-const browser = await chromium.launch();
+const snapshots = process.env.LAUNCH_SNAPSHOTS;
+const browser = await chromium.launch({
+  args: JSON.parse(process.env.LAUNCH_BROWSER_ARGS ?? "[]"),
+});
 try {
-  const { CANVAS, FPS, REVEAL_START } = await server.ssrLoadModule(
-    path.join(root, "media/remotion/src/launch/script.ts"),
-  );
+  const { CANVAS, FPS, REVEAL_START, OVERVIEW, framesOf } =
+    await server.ssrLoadModule(
+      path.join(root, "media/remotion/src/launch/script.ts"),
+    );
   const open = async (options) => {
     const page = await browser.newPage(options);
     page.on("pageerror", (error) => {
@@ -78,27 +82,48 @@ try {
   await ready(page, "");
   await page.clock.pauseAt(60_000);
 
-  await rm(out, { recursive: true, force: true });
-  await mkdir(out, { recursive: true });
-  // Remotion holds this last view while revealing the workspace around it.
-  for (let frame = 0; frame <= REVEAL_START; frame++) {
-    await page.evaluate((n) => window.launchFrame(n), frame);
-    await page.clock.runFor(
-      Math.round(((frame + 1) * 1000) / FPS) - Math.round((frame * 1000) / FPS),
-    );
-    await page.screenshot({
-      path: path.join(out, `${String(frame).padStart(5, "0")}.png`),
-    });
+  if (snapshots) {
+    // Jump to the settled diagram at the end of each named beat.
+    let end = 0;
+    for (const { show, seconds } of OVERVIEW) {
+      end += framesOf(seconds);
+      const name =
+        show === "derive"
+          ? "01-drone-diagram.png"
+          : typeof show === "object" &&
+              show.views.at(-1) === "flight-controller"
+            ? "02-flight-controller.png"
+            : null;
+      if (!name) continue;
+      await page.evaluate((n) => window.launchFrame(n), end - 1);
+      await page.clock.runFor(2000);
+      await page.screenshot({ path: path.join(snapshots, name) });
+    }
+  } else {
+    await rm(out, { recursive: true, force: true });
+    await mkdir(out, { recursive: true });
+    // Remotion holds this last view while revealing the workspace around it.
+    for (let frame = 0; frame <= REVEAL_START; frame++) {
+      await page.evaluate((n) => window.launchFrame(n), frame);
+      await page.clock.runFor(
+        Math.round(((frame + 1) * 1000) / FPS) -
+          Math.round((frame * 1000) / FPS),
+      );
+      await page.screenshot({
+        path: path.join(out, `${String(frame).padStart(5, "0")}.png`),
+      });
+    }
+    await saveCamera(page.locator("svg.diagram-stage"), out);
+    console.log(`filmed ${REVEAL_START + 1} frames into ${out}`);
   }
-  await saveCamera(page.locator("svg.diagram-stage"), out);
-  console.log(`filmed ${REVEAL_START + 1} frames into ${out}`);
-
   // The app's diagnostics panel, sharp enough to be shown large.
   const card = await open({ deviceScaleFactor: 3 });
   await ready(card, "?card");
-  await card
-    .locator("#card")
-    .screenshot({ path: path.join(out, "../diagnostics.png") });
+  await card.locator("#card").screenshot({
+    path: snapshots
+      ? path.join(snapshots, "03-verification-error.png")
+      : path.join(out, "../diagnostics.png"),
+  });
 } finally {
   await browser.close();
   await server.close();

@@ -82,7 +82,10 @@ const shots = {
   },
 };
 
-const browser = await chromium.launch();
+const snapshots = process.env.LAUNCH_SNAPSHOTS;
+const browser = await chromium.launch({
+  args: JSON.parse(process.env.LAUNCH_BROWSER_ARGS ?? "[]"),
+});
 try {
   for (const shot of SHOTS) {
     if (only.length && !only.includes(shot.name)) continue;
@@ -115,6 +118,21 @@ try {
     await page.waitForTimeout(3000);
     await page.clock.pauseAt(Date.now() + 60_000);
     await page.clock.runFor(2000);
+
+    if (snapshots) {
+      await page.evaluate(() => document.fonts.ready);
+      const names = {
+        modeling: "04-modeling.png",
+        connections: "05-connections.png",
+        flows: "06-flows.png",
+      };
+      await page.screenshot({
+        path: path.join(snapshots, names[shot.name]),
+        caret: "hide",
+      });
+      await context.close();
+      continue;
+    }
 
     const out = path.join(root, "media/remotion/public/launch", shot.name);
     await rm(out, { recursive: true, force: true });

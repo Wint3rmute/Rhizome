@@ -135,7 +135,13 @@ jobs:
           nix copy --no-check-sigs --from file://$PWD/rhizome-closure "$out"
           echo "RHIZOME_BIN=$out/bin/rhizome" >> "$GITHUB_ENV"
 
-      # Installs media/ itself (Playwright pinned to the Nix browsers).
+      # Launch snapshots use the same local WASM package as launch-video.
+      - uses: actions/download-artifact@v8
+        with:
+          name: rhizome-wasm
+          path: crates/rhizome-wasm/pkg/
+
+      # Installs web/ and media/ with Playwright pinned to the Nix browsers.
       - run: nix run .#video-frames
 
       - uses: actions/upload-artifact@v7
