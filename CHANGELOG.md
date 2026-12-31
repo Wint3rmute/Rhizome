@@ -1,9 +1,5 @@
 ## Unreleased
 
-### Fix
-
-- **server**: report rhizome_live_sockets as 0 before any client connects
-
 ## 0.28.0 (2026-12-31)
 
 ### Feat
