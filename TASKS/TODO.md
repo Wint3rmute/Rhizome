@@ -16,7 +16,12 @@ How to work on this file:
 
 ---
 
-# Task: Viewing project revisions only works on the overview page
+## Task: Remove commitizen workaround from flake.nix
+
+See `commitizen.overrideAttrs` and comments around it in `flake.nix`.
+
+
+## Task: Viewing project revisions only works on the overview page
 
 When I open project's past revision, I am taken to the overview page with a
 nice readable top-bar telling me i'm browsing history. When I change the subpage
