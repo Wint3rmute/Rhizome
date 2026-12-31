@@ -18,7 +18,7 @@ serde_json = { version = "1", features = ["preserve_order"] }
 sha2 = "0.11"
 similar = "3.2"
 tracing = "0.1"
-tracing-subscriber = { version = "0.3", features = ["env-filter"] }
+tracing-subscriber = "0.3"
 
 [dev-dependencies]
 tempfile = "3"

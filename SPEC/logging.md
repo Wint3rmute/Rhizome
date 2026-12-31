@@ -5,17 +5,18 @@ diagnostics and span-based instrumentation.
 
 ## Configuration
 
-Log level is controlled via the `RUST_LOG` environment variable, following the
-standard `tracing_subscriber` [EnvFilter] syntax.
+Log level is controlled via the `RUST_LOG` environment variable: a level, or
+`target=level` pairs, separated by commas ([Targets] syntax).
 
 ```
 RUST_LOG=debug rhizome build .
 RUST_LOG=rhizome_core=trace,warn rhizome build .
 ```
 
-When `RUST_LOG` is not set, both binaries default to **`warn`**, which means
-only warnings and errors are emitted. All output goes to **stderr** so it does
-not interfere with JSON output (`--json`).
+When `RUST_LOG` is unset, empty or not in that form, `rhizome web` logs at
+**`info`** and every other command at **`warn`**, which means only warnings and
+errors are emitted. All output goes to **stderr** so it does not interfere with
+JSON output (`--json`).
 
 ## Levels used
 
@@ -49,4 +50,4 @@ Because the library crates use the `tracing` facade only, any application that
 embeds rhizome crates can route events to its own subscriber (e.g. OpenTelemetry,
 `tracing-journald`, `tracing-log`, …) without any changes to the library code.
 
-[EnvFilter]: https://docs.rs/tracing-subscriber/latest/tracing_subscriber/filter/struct.EnvFilter.html
+[Targets]: https://docs.rs/tracing-subscriber/latest/tracing_subscriber/filter/targets/struct.Targets.html
