@@ -46,11 +46,6 @@ const shots = {
       await page.waitForURL(/power-paths\.hcl/);
     },
     actions: {
-      0.04: (page) =>
-        page
-          .getByTestId("diagram-canvas")
-          .getByText("flight-controller", { exact: true })
-          .click({ force: true }),
       0.33: (page) =>
         press(page.getByRole("button", { name: "drone.hcl", exact: true })),
       0.55: (page) =>

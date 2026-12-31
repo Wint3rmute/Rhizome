@@ -172,7 +172,7 @@ export const SHOTS: Shot[] = [
     seconds: 9,
     callouts: [
       { text: "views & components browser", side: "left", at: 0.42 },
-      { text: "component inspector", side: "right", at: 0.3 },
+      { text: "Inspector", side: "right", at: 0.3 },
       { text: "system model", side: "bottom", at: 0.5 },
     ],
   },
