@@ -2,6 +2,7 @@
 // remotion/public/launch/. It serves web/ without a backend, so the projects
 // live in the browser, and steps the browser's clock so every frame is exact.
 // `--draft` films at half the size. Needs the same as capture.mjs.
+import { saveCamera } from "./camera.mjs";
 import { createRequire } from "node:module";
 import { mkdir, rm } from "node:fs/promises";
 import { fileURLToPath } from "node:url";
@@ -39,15 +40,19 @@ const shots = {
     example: /Quadcopter Drone/,
     page: "modeling",
     async ready(page) {
-      await press(page.getByRole("button", { name: "drone.hcl", exact: true }));
-      await page.waitForTimeout(2000);
-      await page
-        .getByTestId("diagram-canvas")
-        .getByText("flight-controller", { exact: true })
-        // The box takes the click for its name.
-        .click({ force: true });
+      await press(
+        page.getByRole("button", { name: "power-paths.hcl", exact: true }),
+      );
+      await page.waitForURL(/power-paths\.hcl/);
     },
     actions: {
+      0.04: (page) =>
+        page
+          .getByTestId("diagram-canvas")
+          .getByText("flight-controller", { exact: true })
+          .click({ force: true }),
+      0.33: (page) =>
+        press(page.getByRole("button", { name: "drone.hcl", exact: true })),
       0.55: (page) =>
         press(page.getByRole("button", { name: "mission.hcl", exact: true })),
     },
@@ -119,6 +124,8 @@ try {
     const out = path.join(root, "media/remotion/public/launch", shot.name);
     await rm(out, { recursive: true, force: true });
     await mkdir(out, { recursive: true });
+    if (shot.name === "modeling")
+      await saveCamera(page.getByTestId("diagram-canvas"), out);
     const frames = framesOf(shot.seconds);
     const due = new Map(
       Object.entries(actions).map(([at, act]) => [

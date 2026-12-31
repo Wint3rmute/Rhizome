@@ -168,7 +168,7 @@ export interface Shot {
 export const SHOTS: Shot[] = [
   {
     name: "modeling",
-    text: "You can interact with it using a **modeling interface!**",
+    text: "This is Rhizome’s **modeling interface**.",
     seconds: 9,
     callouts: [
       { text: "views & components browser", side: "left", at: 0.42 },
@@ -207,7 +207,7 @@ export const FLOW_STEP_SECONDS = 3.06;
 
 /** The HCL that scrolls by, and the features after the screens. */
 export const CODE: Line = {
-  text: "While the core system model is **code-based** - formalized, verifiable...",
+  text: "Behind every view is the same **code-based model**.",
   seconds: 5.5,
 };
 /**
@@ -231,9 +231,40 @@ export const PROMPT = "model a system from this spec: ";
 /** The file that goes to the model with the prompt. */
 export const ATTACHMENT = "@attachment.pdf";
 
-export const APPLICATION_FRAMES = [CODE, ...SHOTS, BATTERIES].reduce(
+export const APPLICATION: (Shot | Line)[] = [
+  SHOTS[0]!,
+  CODE,
+  ...SHOTS.slice(1),
+];
+export const APPLICATION_FRAMES = [...APPLICATION, BATTERIES].reduce(
   (sum, part) => sum + framesOf(part.seconds),
   0,
 );
 
 export const ENDING_FRAMES = framesOf(7);
+
+export const REVEAL_FRAMES = framesOf(OVERVIEW[OVERVIEW.length - 1]!.seconds);
+
+export const REVEAL_START = OVERVIEW_FRAMES - REVEAL_FRAMES;
+
+export interface CanvasTransform {
+  x: number;
+  y: number;
+  scale: number;
+}
+
+/** Stage pixels -> diagram units -> editor pixels, then open to the full window. */
+export function revealCrop(
+  stage: CanvasTransform,
+  editor: CanvasTransform,
+  progress: number,
+) {
+  const ratio = editor.scale / stage.scale;
+  const remaining = 1 - progress;
+  return {
+    x: (editor.x - stage.x * ratio) * remaining,
+    y: (editor.y - stage.y * ratio) * remaining,
+    width: CANVAS.width * ratio * remaining + SCREEN.width * progress,
+    height: CANVAS.height * ratio * remaining + SCREEN.height * progress,
+  };
+}

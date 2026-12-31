@@ -2,6 +2,7 @@
 // remotion/public/launch/. It runs the app's own canvas and drawing engine
 // (launch/stage/) in a browser whose clock it steps, so every frame is exact.
 // Needs the WASM package (`just wasm`) and web/'s dependencies.
+import { saveCamera } from "./camera.mjs";
 import { createRequire } from "node:module";
 import { mkdir, rm } from "node:fs/promises";
 import { fileURLToPath } from "node:url";
@@ -46,7 +47,7 @@ await server.listen();
 
 const browser = await chromium.launch();
 try {
-  const { CANVAS, FPS, OVERVIEW_FRAMES } = await server.ssrLoadModule(
+  const { CANVAS, FPS, REVEAL_START } = await server.ssrLoadModule(
     path.join(root, "media/remotion/src/launch/script.ts"),
   );
   const open = async (options) => {
@@ -79,7 +80,8 @@ try {
 
   await rm(out, { recursive: true, force: true });
   await mkdir(out, { recursive: true });
-  for (let frame = 0; frame < OVERVIEW_FRAMES; frame++) {
+  // Remotion holds this last view while revealing the workspace around it.
+  for (let frame = 0; frame <= REVEAL_START; frame++) {
     await page.evaluate((n) => window.launchFrame(n), frame);
     await page.clock.runFor(
       Math.round(((frame + 1) * 1000) / FPS) - Math.round((frame * 1000) / FPS),
@@ -88,7 +90,8 @@ try {
       path: path.join(out, `${String(frame).padStart(5, "0")}.png`),
     });
   }
-  console.log(`filmed ${OVERVIEW_FRAMES} frames into ${out}`);
+  await saveCamera(page.locator("svg.diagram-stage"), out);
+  console.log(`filmed ${REVEAL_START + 1} frames into ${out}`);
 
   // The app's diagnostics panel, sharp enough to be shown large.
   const card = await open({ deviceScaleFactor: 3 });
