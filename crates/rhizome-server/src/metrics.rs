@@ -84,7 +84,7 @@ pub(crate) fn handle() -> PrometheusHandle {
             let recorder = builder.build_recorder();
             let handle = recorder.handle();
             install(recorder);
-            describe();
+            register();
             handle
         })
         .clone()
@@ -98,8 +98,9 @@ fn install(recorder: PrometheusRecorder) {
     }
 }
 
-/// Registers the metric descriptions and units.
-fn describe() {
+/// Registers the metric descriptions and units, and the starting values of
+/// the metrics that a scrape must show before anything has happened.
+fn register() {
     metrics::describe_counter!(
         HTTP_REQUESTS_TOTAL,
         metrics::Unit::Count,
@@ -125,6 +126,9 @@ fn describe() {
         metrics::Unit::Bytes,
         "The size of each SQLite table in bytes, excluding indexes and the write-ahead log."
     );
+    // A gauge is absent from a scrape until it is first touched. Incrementing
+    // by zero creates it without overwriting the count of open sockets.
+    metrics::gauge!(crate::live_api::LIVE_SOCKETS_METRIC).increment(0.0);
 }
 
 /// Records one HTTP request through the metrics facade.
@@ -308,6 +312,20 @@ mod tests {
             .await
             .unwrap();
         String::from_utf8(bytes.to_vec()).unwrap()
+    }
+
+    #[test]
+    fn live_sockets_gauge_starts_at_zero() {
+        let recorder = PrometheusBuilder::new().build_recorder();
+
+        metrics::with_local_recorder(&recorder, register);
+
+        let body = recorder.handle().render();
+        assert_eq!(
+            gauge_value(&body, crate::live_api::LIVE_SOCKETS_METRIC),
+            Some(0.0),
+            "body: {body}"
+        );
     }
 
     fn gauge_value(body: &str, name: &str) -> Option<f64> {
