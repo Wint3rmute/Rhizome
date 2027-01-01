@@ -41,8 +41,8 @@ const SWARM = [
 /** The side of a box in the swarm, hardly more than its icon. */
 const SMALL = 40;
 const ICON = 22;
-/** How long it has been swimming when the video meets it, as a school. */
-const WARM = framesOf(6);
+/** Play six extra seconds of swarm motion before the drone assembles. */
+const OPENING_ADVANCE = framesOf(6);
 
 /** A box of the swarm, with its icon alone in the middle. */
 const bare = (size: number): LabelLayout => ({
@@ -94,13 +94,15 @@ export function swarmOf(drone: Drone, view: ViewDefinition, frames: number) {
   });
 
   // The swarm surges as each diagram forms and as the drone collapses.
-  let elapsed = WARM;
+  let elapsed = 0;
   const clocks = Array.from(
     { length: Math.ceil(swarmFrame(frames)) + 1 },
     (_, frame) => {
       const seconds = frame / FPS;
       const surge = (at: number) => Math.exp(-(((seconds - at) / 0.42) ** 2));
-      const clock = elapsed;
+      // Spread the advance across the opening so the cloud keeps the pace
+      // of the returning swarm and reaches the same positions at assembly.
+      const clock = elapsed + OPENING_ADVANCE * Math.min(frame / DRAW_START, 1);
       const draw = DRAW_START / FPS;
       const back = CLOUD_RETURN / FPS;
       elapsed +=
@@ -113,7 +115,7 @@ export function swarmOf(drone: Drone, view: ViewDefinition, frames: number) {
   const swum = swim({
     count: SWARM.length,
     links,
-    frames: Math.ceil(elapsed) + FPS,
+    frames: Math.ceil(elapsed) + OPENING_ADVANCE + FPS,
     fps: FPS,
     radius: { x: 100, y: 65 },
   });
