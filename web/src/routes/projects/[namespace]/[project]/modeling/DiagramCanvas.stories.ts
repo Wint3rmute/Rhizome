@@ -21,6 +21,10 @@ export default meta;
 type Story = StoryObj<typeof meta>;
 
 const editorScene: DiagramScene = {
+  findings: {
+    nodes: new Map([[0, [{ code: "W010", message: "Unused port out" }]]]),
+    edges: new Map(),
+  },
   nodes: [
     {
       id: "sys/a",
@@ -113,6 +117,14 @@ export const EditorChrome: Story = {
     await expect(ports[0]?.querySelector("title")?.textContent).toBe(
       "out (provider, untyped) — drag to move, Alt+drag to connect",
     );
+
+    const indicators = canvasElement.querySelectorAll(
+      "[data-testid='diagram-diagnostic-indicator']",
+    );
+    await expect(indicators).toHaveLength(1);
+    await expect(
+      indicators[0]?.closest("[data-node-id]")?.getAttribute("data-node-id"),
+    ).toBe("sys/a");
 
     const side = computeDirectionalHandles(100, 60)[0];
     if (!side) throw new Error("expected a side handle");

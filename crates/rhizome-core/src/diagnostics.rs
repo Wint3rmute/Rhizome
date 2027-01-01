@@ -1,5 +1,6 @@
 //! Diagnostic types — codes, severity, and structured diagnostic messages.
 
+use crate::model::{ComponentId, ConnectionId, PortId};
 use serde::Serialize;
 
 // ── Level ─────────────────────────────────────────────────────────────────────
@@ -282,9 +283,25 @@ pub struct SourceLocation {
 
 // ── Diagnostic ────────────────────────────────────────────────────────────────
 
+/// The exact object a diagnostic concerns in this compilation. Copies of a
+/// declaration can share a source location but have different connectivity.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub enum DiagnosticTarget {
+    /// A definition or a single placement.
+    Component(ComponentId),
+    /// A port on a specific component.
+    Port(PortId),
+    /// A connection in its resolved scope.
+    Connection(ConnectionId),
+}
+
 /// A diagnostic message emitted during parsing, resolution, or validation.
 #[derive(Debug, Clone, Serialize)]
 pub struct Diagnostic {
+    /// Local to this model. Never persist arena indices in diagnostic reports.
+    #[serde(skip)]
+    pub target: Option<DiagnosticTarget>,
     /// Diagnostic code identifying the class of error or warning.
     pub code: DiagnosticCode,
     /// Source file path, if known.
@@ -300,6 +317,7 @@ impl Diagnostic {
     pub fn error(code: DiagnosticCode, message: impl Into<String>) -> Self {
         Self {
             code,
+            target: None,
             file: None,
             line: None,
             message: message.into(),
@@ -310,10 +328,18 @@ impl Diagnostic {
     pub fn warning(code: DiagnosticCode, message: impl Into<String>) -> Self {
         Self {
             code,
+            target: None,
             file: None,
             line: None,
             message: message.into(),
         }
+    }
+
+    /// Associate a finding with an object in the resolved model.
+    #[must_use]
+    pub(crate) const fn about(mut self, target: DiagnosticTarget) -> Self {
+        self.target = Some(target);
+        self
     }
 
     /// Point this diagnostic at `location` (its `file` and `line`). `None`

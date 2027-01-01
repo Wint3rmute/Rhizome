@@ -1236,6 +1236,7 @@ mod tests {
     #[test]
     fn format_diagnostic_with_file_and_line() {
         let d = Diagnostic {
+            target: None,
             code: DiagnosticCode::E002,
             file: Some(PathBuf::from("connections.hcl")),
             line: Some(14),
@@ -1248,6 +1249,7 @@ mod tests {
     #[test]
     fn a_terminal_gets_no_control_characters_from_a_project() {
         let d = Diagnostic {
+            target: None,
             code: DiagnosticCode::W028,
             file: Some(PathBuf::from("scripts/\u{1b}[31mred.js")),
             line: Some(1),

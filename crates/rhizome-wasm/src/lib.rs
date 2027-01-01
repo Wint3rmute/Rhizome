@@ -37,6 +37,13 @@ struct DiagnosticIn {
 /// A single diagnostic (error or warning) exposed to JavaScript.
 #[derive(Serialize, Tsify)]
 pub struct DiagnosticJS {
+    /// Index into components(), ports() or connections() of the same model.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[tsify(
+        optional,
+        type = "{ component: number } | { port: number } | { connection: number }"
+    )]
+    pub target: Option<rhizome_core::diagnostics::DiagnosticTarget>,
     /// Short code string, e.g. `"E001"` or `"W003"`.
     pub code: String,
     /// Human-readable diagnostic message.
@@ -65,6 +72,7 @@ pub struct DiagnosticJS {
 impl From<&rhizome_core::Diagnostic> for DiagnosticJS {
     fn from(d: &rhizome_core::Diagnostic) -> Self {
         Self {
+            target: d.target,
             code: d.code.code.to_string(),
             message: d.message.clone(),
             level: format!("{:?}", d.code.level),

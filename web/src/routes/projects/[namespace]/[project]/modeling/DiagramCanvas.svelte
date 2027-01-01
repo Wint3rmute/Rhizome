@@ -35,7 +35,8 @@
     computeResizeHandles,
     type ResizeHandle,
   } from "./geometry";
-  import { resolveModelIcon } from "../../../../../iconHelper";
+  import Icon from "../../../../../components/Icon.svelte";
+  import { builtin, resolveModelIcon } from "../../../../../iconHelper";
   import type { DiagramEdge, DiagramNode, DiagramScene } from "./scene";
   import { colorToSvgStroke, TONE_COLORS } from "./visuals";
 
@@ -54,6 +55,7 @@
     onNodeDblClick,
     onNodeContextMenu,
     onNodeHover,
+    onDiagnosticHover,
     onPortPointerDown,
     onPortDragStart,
     onResizePointerDown,
@@ -93,6 +95,10 @@
     onNodeDblClick?: ((event: MouseEvent, index: number) => void) | undefined;
     onNodeContextMenu?:
       ((event: MouseEvent, index: number) => void) | undefined;
+    onDiagnosticHover?: (
+      item: DiagramNode | DiagramEdge | null,
+      event: MouseEvent,
+    ) => void;
     onNodeHover?:
       ((index: number | null, event?: MouseEvent) => void) | undefined;
     onPortPointerDown?:
@@ -249,6 +255,7 @@
 </defs>
 
 {#snippet nodeGraphic({ node, label }: DrawnNode)}
+  {const findings = $derived(scene.findings?.nodes.get(node.index))}
   {const showResize = $derived(
     node.handles === "resize" || node.handles === "both",
   )}
@@ -279,17 +286,23 @@
     oncontextmenu={onNodeContextMenu
       ? (event) => onNodeContextMenu?.(event, node.index)
       : undefined}
-    onmouseenter={onNodeHover
-      ? (event) => onNodeHover?.(node.index, event)
+    onmouseenter={onNodeHover || findings
+      ? (event) => {
+          onNodeHover?.(node.index, event);
+          if (findings) onDiagnosticHover?.(node, event);
+        }
       : undefined}
     onmousemove={onNodeHover
       ? (event) => onNodeHover?.(node.index, event)
       : undefined}
-    onmouseleave={onNodeHover
-      ? (event) => onNodeHover?.(null, event)
+    onmouseleave={onNodeHover || findings
+      ? (event) => {
+          onNodeHover?.(null, event);
+          if (findings) onDiagnosticHover?.(null, event);
+        }
       : undefined}
   >
-    {#if node.title}<title>{node.title}</title>{/if}
+    {#if node.title && !findings}<title>{node.title}</title>{/if}
     <DiagramNodeBody
       label={node.label}
       layout={label}
@@ -305,6 +318,22 @@
       selected={node.selected}
       translucent={translucentNodeIds.has(node.index)}
     />
+    {#if findings}
+      {const error = $derived(findings.some((row) => row.code.startsWith("E")))}
+      {const size = $derived(
+        Math.min(16, node.box.width / 4, node.box.height / 4),
+      )}
+      <Icon
+        icon={builtin(error ? "circle-x" : "triangle-exclamation-point")}
+        data-testid="diagram-diagnostic-indicator"
+        x={4}
+        y={4}
+        width={size}
+        height={size}
+        class={error ? "text-error-ink" : "text-warning-ink"}
+        style="pointer-events: none"
+      />
+    {/if}
     {#if node.spotlight}
       <!-- A Flow step's highlight: a bold accent frame clear of the part,
            tinted inside so the whole part lights up. Pages animate it
@@ -458,10 +487,17 @@
 -->
 {#each drawing.edges as drawn (drawn.edge.id)}
   {const { edge } = $derived(drawn)}
+  {const findings = $derived(scene.findings?.edges.get(edge.connection))}
   <!-- svelte-ignore a11y_click_events_have_key_events -->
   <!-- svelte-ignore a11y_no_static_element_interactions -->
   <g
     data-testid="diagram-edge"
+    onmouseenter={findings
+      ? (event) => onDiagnosticHover?.(edge, event)
+      : undefined}
+    onmouseleave={findings
+      ? (event) => onDiagnosticHover?.(null, event)
+      : undefined}
     opacity={fade(edge.opacity)}
     stroke-width={edge.selected || edge.realizing ? EMPHASIS : HAIRLINE}
     style:pointer-events={frozen || fade(edge.opacity) !== undefined
@@ -483,7 +519,7 @@
       : undefined}
     {@attach edge.realizing && startPulses}
   >
-    {#if edge.title}<title>{edge.title}</title>{/if}
+    {#if edge.title && !findings}<title>{edge.title}</title>{/if}
     {#if edgeLabel}
       <g
         class="diagram-edge-button"
