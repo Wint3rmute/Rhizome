@@ -67,10 +67,10 @@ Elegant large fonts. Solid colors matching DESIGN.md.
 
 ### Application
 
-// Keep the model on screen as Diagnostics clears. Smoothly move from the
-// flight controller to power-paths.hcl (1.6 s). Pull back over 2 s to reveal
-// the Modeling workspace around that same diagram. Keep the nodes aligned
-// as the toolbars and sidebars come into view. No cut or fade to white.
+// As Diagnostics clears, pull straight back from the flight controller over
+// 2 s to reveal the Modeling workspace with flight-controller.hcl open.
+// Keep the nodes aligned as the toolbars and sidebars come into view.
+// No cut or fade to white.
 // Hold the full window in place as “This is Rhizome’s modeling interface” appears.
 //
 // Fade in subsequent screens gently. All screens slowly rotate about the vertical axis.

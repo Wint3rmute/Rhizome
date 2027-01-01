@@ -93,7 +93,8 @@ export const OVERVIEW: Beat[] = [
   { text: "and warns if you **break anything!**", seconds: 6, show: "alert" },
 ];
 
-const captionFrames = OVERVIEW.reduce(
+// Pull back from the final flight-controller frame as Diagnostics clears.
+export const REVEAL_START = OVERVIEW.reduce(
   (sum, beat) => sum + framesOf(beat.seconds),
   0,
 );
@@ -198,8 +199,6 @@ export const APPLICATION_FRAMES = [...APPLICATION, BATTERIES].reduce(
 
 export const ENDING_FRAMES = framesOf(7);
 
-// Let the app finish its 1.5 s view transition before sampling the camera.
-export const REVEAL_START = captionFrames + framesOf(1.6);
 export const REVEAL_FRAMES = framesOf(2);
 export const OVERVIEW_FRAMES = REVEAL_START + REVEAL_FRAMES;
 

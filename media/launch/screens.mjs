@@ -41,9 +41,12 @@ const shots = {
     page: "modeling",
     async ready(page) {
       await press(
-        page.getByRole("button", { name: "power-paths.hcl", exact: true }),
+        page.getByRole("button", {
+          name: "flight-controller.hcl",
+          exact: true,
+        }),
       );
-      await page.waitForURL(/power-paths\.hcl/);
+      await page.waitForURL(/flight-controller\.hcl/);
     },
     actions: {
       0.33: (page) =>

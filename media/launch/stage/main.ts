@@ -3,7 +3,10 @@
 import { mount } from "svelte";
 import init from "rhizome";
 import "./stage.css";
-import { blendCamera } from "../../../web/src/routes/projects/[namespace]/[project]/modeling/blend";
+import {
+  blendCamera,
+  type Camera,
+} from "../../../web/src/routes/projects/[namespace]/[project]/modeling/blend";
 import type {
   DiagramNode,
   DiagramScene,
@@ -43,7 +46,7 @@ function direct(drone: Drone): void {
   // while the diagnostics card lists all affected components.
   const warning = "mission/drone/flight-controller/mcu";
 
-  const show = (viewKey: string, scene: DiagramScene, camera = fit(scene)) =>
+  const show = (viewKey: string, scene: DiagramScene, camera: Camera) =>
     Object.assign(stage, { viewKey, scene, camera });
 
   /** The change to the view on the stage, and what verification makes of it. */
@@ -121,11 +124,6 @@ function direct(drone: Drone): void {
         return;
       }
       start += length;
-    }
-    // Match the first view filmed by screens.mjs before pulling back.
-    if (stage.viewKey !== "power-paths") {
-      words(1);
-      show("power-paths", drone.scene(drone.viewOf("power-paths")));
     }
   };
 }

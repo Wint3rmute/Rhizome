@@ -21,3 +21,14 @@ test("the first crop matches the stage, then opens to the entire editor", () => 
   }
   assert.deepEqual(revealCrop(stage, editor, 1), { x: 0, y: 0, ...SCREEN });
 });
+
+test("the workspace pullback starts immediately after the warning", async () => {
+  const { OVERVIEW, REVEAL_START, REVEAL_FRAMES, framesOf } =
+    await import("../remotion/src/launch/script.ts");
+  assert.equal(OVERVIEW.at(-1).show, "alert");
+  assert.equal(
+    REVEAL_START,
+    OVERVIEW.reduce((sum, beat) => sum + framesOf(beat.seconds), 0),
+  );
+  assert.equal(REVEAL_FRAMES, framesOf(2));
+});
