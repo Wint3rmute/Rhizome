@@ -37,7 +37,7 @@ struct DiagnosticIn {
 /// A single diagnostic (error or warning) exposed to JavaScript.
 #[derive(Serialize, Tsify)]
 pub struct DiagnosticJS {
-    /// Index into components(), ports() or connections() of the same model.
+    /// Index into `components()`, `ports()` or `connections()` of the same model.
     #[serde(skip_serializing_if = "Option::is_none")]
     #[tsify(
         optional,
