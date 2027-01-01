@@ -2,6 +2,7 @@
 // remotion/public/launch/. It serves web/ without a backend, so the projects
 // live in the browser, and steps the browser's clock so every frame is exact.
 // `--draft` films at half the size. Needs the same as capture.mjs.
+import { editDrone } from "./edit.mjs";
 import { saveCamera } from "./camera.mjs";
 import { createRequire } from "node:module";
 import { mkdir, rm } from "node:fs/promises";
@@ -33,8 +34,7 @@ const draft = process.argv.includes("--draft");
 
 const press = (locator) => locator.evaluate((element) => element.click());
 
-// Where each shot starts, and what happens on its frames (by parts of its
-// length).
+// Times are in seconds from the start of each shot.
 const shots = {
   modeling: {
     example: /Quadcopter Drone/,
@@ -49,9 +49,9 @@ const shots = {
       await page.waitForURL(/flight-controller\.hcl/);
     },
     actions: {
-      0.33: (page) =>
+      3: (page) =>
         press(page.getByRole("button", { name: "drone.hcl", exact: true })),
-      0.55: (page) =>
+      7.9: (page) =>
         press(page.getByRole("button", { name: "mission.hcl", exact: true })),
     },
   },
@@ -62,8 +62,7 @@ const shots = {
     actions: Object.fromEntries(
       ["home-uplink", "laptop-wan", "vpn-network"].map((name, i) => [
         // 4.5 seconds in, then one every 2.3.
-        (4.5 + i * 2.3) /
-          SHOTS.find((shot) => shot.name === "connections").seconds,
+        4.5 + i * 2.3,
         (page) => press(page.locator(`a[href$="/connections/${name}/"]`)),
       ]),
     ),
@@ -76,8 +75,7 @@ const shots = {
     },
     actions: Object.fromEntries(
       [1, 2, 3, 4, 5].map((step) => [
-        (step * FLOW_STEP_SECONDS) /
-          SHOTS.find((shot) => shot.name === "flows").seconds,
+        step * FLOW_STEP_SECONDS,
         (page) =>
           press(page.getByRole("button", { name: "Next", exact: true })),
       ]),
@@ -144,12 +142,11 @@ try {
       await saveCamera(page.getByTestId("diagram-canvas"), out);
     const frames = framesOf(shot.seconds);
     const due = new Map(
-      Object.entries(actions).map(([at, act]) => [
-        Math.round(Number(at) * frames),
-        act,
-      ]),
+      Object.entries(actions).map(([at, act]) => [framesOf(Number(at)), act]),
     );
+    const edit = shot.name === "modeling" ? editDrone(page, framesOf) : null;
     for (let frame = 0; frame < frames; frame++) {
+      if (edit && frame >= framesOf(4.35)) await edit.next();
       await due.get(frame)?.(page);
       await page.clock.runFor(Math.round(1000 / FPS));
       await page.screenshot({
