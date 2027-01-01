@@ -121,6 +121,24 @@ try {
         );
       assert.ok(bending, `no bends at frame ${frame}`);
     };
+    // At 90% of assembly all three label fades should be complete.
+    const checkLabels = async (frame) => {
+      await seek(frame);
+      for (const selector of [
+        '[data-testid="diagram-node-body"] > text',
+        '[data-testid="diagram-port"]',
+        '[data-testid="diagram-connection-label"]',
+      ]) {
+        const visible = await page
+          .locator(selector)
+          .evaluateAll(
+            (labels) =>
+              labels.length > 0 &&
+              labels.every((label) => getComputedStyle(label).opacity === "1"),
+          );
+        assert.ok(visible, `${selector} still fading at frame ${frame}`);
+      }
+    };
     // The drone returns to the cloud before its caption ends.
     let end = 0;
     for (const { show, seconds } of OVERVIEW) {
@@ -135,6 +153,7 @@ try {
       if (!name) continue;
       if (show === "derive") {
         await checkRoutes(start + framesOf(2.1), 6);
+        await checkLabels(start + framesOf(2.7));
         await checkRoutes(start + framesOf(4.33), 6);
       }
       if (show === "perspectives") {
@@ -146,6 +165,7 @@ try {
           "grid jumped between captions",
         );
         await checkRoutes(start + framesOf(1.75), 2);
+        await checkLabels(start + framesOf(2.25));
       }
       await page.evaluate(
         (n) => window.launchFrame(n),
