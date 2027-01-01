@@ -80,7 +80,9 @@ Elegant large fonts. Solid colors matching DESIGN.md.
 
 "This is Rhizome’s **modeling interface**."
 
-// Hold the View inspector through the callouts, then switch to drone.hcl and mission.hcl.
+// Hold the View inspector through the callouts, then switch to drone.hcl.
+// The cursor drags gps-rcvr and radio-rx into a column above the battery.
+// Show the connections following each move before switching to mission.hcl.
 // Arrow from the left, pointing left panel "views & components browser ->"
 // Arrow from the right, pointing on right panel "<- Inspector"
 // Arrow from the bottom, pointing at the diagram canvas "system model"

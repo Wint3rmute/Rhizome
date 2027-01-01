@@ -125,7 +125,7 @@ export const SHOTS: Shot[] = [
   {
     name: "modeling",
     text: "This is Rhizome’s **modeling interface**.",
-    seconds: 9,
+    seconds: 10.5,
     callouts: [
       { text: "views & components browser", side: "left", at: 0.42 },
       { text: "Inspector", side: "right", at: 0.3 },
