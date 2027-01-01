@@ -1,7 +1,7 @@
 // Films the diagram canvas of the launch video, one PNG per frame, into
 // remotion/public/launch/. It runs the app's own canvas and drawing engine
 // (launch/stage/) in a browser whose clock it steps, so every frame is exact.
-// Needs the WASM package (`just wasm`) and web/'s dependencies.
+// Needs the WASM package (`just wasm`) and the web and media dependencies.
 
 import { saveCamera } from "./camera.mjs";
 import assert from "node:assert/strict";
@@ -27,7 +27,10 @@ const fromWeb = {
   name: "launch:resolve-from-web",
   enforce: "pre",
   async resolveId(source, importer, options) {
-    if (!importer?.startsWith(stageDir) || /^[./\0]|^virtual:/.test(source))
+    if (
+      !importer?.startsWith(stageDir) ||
+      /^[./\0]|^virtual:|^@remotion\//.test(source)
+    )
       return null;
     return this.resolve(source, path.join(root, "web/src/app.css"), {
       ...options,
@@ -85,12 +88,38 @@ try {
   await page.clock.pauseAt(60_000);
 
   if (snapshots) {
-    // Both captions meet on the same cloud. Changing the diagram target
-    // must not move the grid underneath it.
-    const viewBoxAt = async (frame) => {
+    const seek = async (frame) => {
       await page.evaluate((n) => window.launchFrame(n), frame);
       await page.clock.runFor(Math.round(1000 / FPS));
+    };
+    // The grid must stay put when the cloud changes diagram targets.
+    const viewBoxAt = async (frame) => {
+      await seek(frame);
       return page.locator("svg.diagram-stage").getAttribute("viewBox");
+    };
+    // Sample both directions while the guides are bending into their routes.
+    // A crossfade would paint a straight and a routed stroke for each link.
+    const checkRoutes = async (frame, count) => {
+      await seek(frame);
+      const strokes = page.locator(
+        '[data-testid="diagram-guide"] path, .diagram-edge-line',
+      );
+      assert.equal(
+        await strokes.count(),
+        count,
+        `connection count at frame ${frame}`,
+      );
+      const bending = await page
+        .locator('[data-testid="diagram-guide"] path')
+        .evaluateAll((paths) =>
+          paths.some((path) => {
+            const length = path.getTotalLength();
+            const start = path.getPointAtLength(0);
+            const end = path.getPointAtLength(length);
+            return length > Math.hypot(end.x - start.x, end.y - start.y) + 1;
+          }),
+        );
+      assert.ok(bending, `no bends at frame ${frame}`);
     };
     // The drone returns to the cloud before its caption ends.
     let end = 0;
@@ -104,6 +133,10 @@ try {
             ? "02-flight-controller.png"
             : null;
       if (!name) continue;
+      if (show === "derive") {
+        await checkRoutes(start + framesOf(2.1), 6);
+        await checkRoutes(start + framesOf(4.33), 6);
+      }
       if (show === "perspectives") {
         const before = await viewBoxAt(start - 1);
         assert.ok(before, "diagram stage has no viewBox");
@@ -112,6 +145,7 @@ try {
           before,
           "grid jumped between captions",
         );
+        await checkRoutes(start + framesOf(1.75), 2);
       }
       await page.evaluate(
         (n) => window.launchFrame(n),

@@ -1,4 +1,5 @@
 // The swarm of loose components, and the way from it to the drone diagram.
+import { interpolatePaths } from "@remotion/paths";
 import type { LabelLayout, ViewDefinition } from "rhizome";
 import {
   blendCamera,
@@ -44,6 +45,8 @@ const SWARM = [
 /** The side of a box in the swarm, hardly more than its icon. */
 const SMALL = 40;
 const ICON = 22;
+/** Guides have reached the ports. Only the annotations remain to appear. */
+export const ROUTED = 0.81;
 /** Play six extra seconds of swarm motion before the drone assembles. */
 const OPENING_ADVANCE = framesOf(6);
 
@@ -64,8 +67,12 @@ export function swarmOf(
 ) {
   const target = drone.scene(view);
   const goals = new Map(target.nodes.map((node) => [node.id, node]));
+  const drawing = drawingOf(target);
   const layouts = new Map(
-    drawingOf(target).nodes.map(({ node, label }) => [node.id, label]),
+    drawing.nodes.map(({ node, label }) => [node.id, label]),
+  );
+  const routes = new Map(
+    drawing.edges.map(({ edge, path }) => [edge.id, path]),
   );
   const origin = boxCenter(sceneBounds(target)!);
   const camera = {
@@ -78,9 +85,9 @@ export function swarmOf(
   // Pan the camera and loose boxes together so only the grid moves beneath
   // them. Finish the pan before the diagram's own routes appear.
   const start = cloudCenter ?? origin;
-  const routeStart = 0.68;
+  const panEnd = 0.68;
   const pan = (t: number) => {
-    const remaining = 1 - eased(t, 0.08, routeStart);
+    const remaining = 1 - eased(t, 0.08, panEnd);
     return {
       x: (start.x - origin.x) * remaining,
       y: (start.y - origin.y) * remaining,
@@ -113,10 +120,10 @@ export function swarmOf(
     return node;
   });
   const place = new Map(members.map((node, i) => [node.index, i]));
-  const links = all.edges.flatMap((edge): [number, number][] => {
-    const a = place.get(edge.from);
-    const b = place.get(edge.to);
-    return a === undefined || b === undefined || a === b ? [] : [[a, b]];
+  const links = all.edges.flatMap(({ id, from, to }) => {
+    const a = place.get(from);
+    const b = place.get(to);
+    return a === undefined || b === undefined || a === b ? [] : [{ id, a, b }];
   });
 
   // The swarm surges as each diagram forms and as the drone collapses.
@@ -140,7 +147,7 @@ export function swarmOf(
   );
   const swum = swim({
     count: SWARM.length,
-    links,
+    links: links.map(({ a, b }) => [a, b]),
     frames: Math.ceil(elapsed) + OPENING_ADVANCE + FPS,
     fps: FPS,
     radius: { x: 100, y: 65 },
@@ -203,7 +210,7 @@ export function swarmOf(
             to: layouts.get(goal.id)!,
             t: growth,
           },
-          ports: [],
+          ports: t >= ROUTED ? goal.ports : [],
         };
       } else {
         // The parts of the flight controller fold into it, and what the view
@@ -239,9 +246,15 @@ export function swarmOf(
       nodes.push(node);
     });
 
-    // The connections of the swarm are straight, from edge to edge of the
-    // boxes, until the diagram's own routes take over.
-    const lines = links.flatMap(([a, b], i) => {
+    // Both paths come from the canvas. Bend each moving guide into its
+    // connection's route, then let the real edge take over at the same path.
+    // Match by id: motor-control and power-bec connect the same two boxes.
+    const bend = eased(t, 0.53, ROUTED);
+    const lines = links.flatMap(({ id, a, b }) => {
+      if (bend === 1) return [];
+      const route = routes.get(id);
+      const opacity = route ? 1 : 1 - during(t, 0, 0.3);
+      if (opacity === 0) return [];
       const from = boxes.get(members[a]!.index)!;
       const to = boxes.get(members[b]!.index)!;
       const start = boxCenter(from);
@@ -252,31 +265,27 @@ export function swarmOf(
           box.width / 2 / Math.abs(dx || 1e-9),
           box.height / 2 / Math.abs(dy || 1e-9),
         );
-      const stays = [a, b].every((m) => goals.has(members[m]!.id));
-      const opacity = 1 - (stays ? during(t, 0.6, 0.85) : during(t, 0, 0.3));
       const [s, e] = [clip(from), 1 - clip(to)];
-      if (s >= e || opacity <= 0) return [];
+      if (s >= e) return [];
       const points = [s, e].map((k) => ({
         x: start.x + dx * k,
         y: start.y + dy * k,
       }));
-      return [{ id: `link-${i}`, kind: "guide" as const, points, opacity }];
+      const line = { id, kind: "guide" as const, points, opacity };
+      if (!route || bend === 0) return [line];
+      return [
+        {
+          ...line,
+          tweenPath: (path: string) =>
+            interpolatePaths(bend, [0, 1], [path, route]),
+        },
+      ];
     });
 
-    // The diagram's connections and ports fade in once its boxes are there.
-    const drawn = during(t, routeStart, 0.92);
-    for (const node of drawn > 0 ? nodes : []) {
-      const ports = goals.get(node.id)?.ports;
-      if (ports)
-        node.ports = ports.map((port) => ({ ...port, opacity: drawn }));
-    }
     return {
       nodes,
       lines,
-      edges:
-        drawn > 0
-          ? target.edges.map((edge) => ({ ...edge, opacity: drawn }))
-          : [],
+      edges: bend === 1 ? target.edges : [],
       notes: [],
       overlays: [],
     };

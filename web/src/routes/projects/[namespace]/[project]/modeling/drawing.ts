@@ -71,7 +71,11 @@ function draw({ nodes, lines = [], edges }: DiagramScene): Drawing {
         return port ? [{ ...place, port, edges: using }] : [];
       }),
     })),
-    lines: join(lines, places.lines, (line, place) => ({ line, ...place })),
+    lines: join(lines, places.lines, (line, place) => ({
+      line,
+      ...place,
+      path: line.tweenPath?.(place.path) ?? place.path,
+    })),
     edges: join(edges, places.edges, (edge, place) => ({ edge, ...place })),
   };
 }

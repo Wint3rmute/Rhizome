@@ -51,6 +51,8 @@ export interface DiagramEdge extends SceneEdge {
 
 export interface DiagramLine extends SceneLine {
   opacity?: number | undefined;
+  /** Animate a guide from its drawn path to a connection's route. */
+  tweenPath?: (path: string) => string;
 }
 
 export interface DiagramNote extends SceneNote {

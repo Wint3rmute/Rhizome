@@ -77,6 +77,19 @@ describe("drawingOf", () => {
     expect(edges).toMatchObject([{ edge: wire, heads: [expect.any(String)] }]);
   });
 
+  it("tweens a guide from its drawn path without changing the source scene", () => {
+    const { lines, edges } = drawingOf(scene);
+    const route = edges[0]?.path;
+    const tweenPath = vi.fn((path: string) => route ?? path);
+    const frame = {
+      ...scene,
+      lines: scene.lines?.map((line) => ({ ...line, tweenPath })),
+    };
+    expect(drawingOf(frame).lines[0]?.path).toBe(route);
+    expect(tweenPath).toHaveBeenCalledWith(lines[0]?.path);
+    expect(drawingOf(scene).lines[0]?.path).toBe("M 50,60 L 50,90");
+  });
+
   it("draws a scene once", () => {
     expect(drawingOf(scene)).toBe(drawingOf(scene));
     expect(drawingOf({ ...scene })).not.toBe(drawingOf(scene));
