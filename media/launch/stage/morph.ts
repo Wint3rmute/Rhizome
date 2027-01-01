@@ -137,10 +137,8 @@ export function swarmOf(drone: Drone, view: ViewDefinition, frames: number) {
           width,
           height,
         };
-        // It takes its colour late in the landing.
-        const { color, ...plain } = goal;
         node = {
-          ...(p > 0.6 ? goal : plain),
+          ...goal,
           box: { ...goal.box, ...box },
           labelTween: { from: bare(SMALL), to: layouts.get(goal.id)!, t: p },
           ports: [],
@@ -165,7 +163,7 @@ export function swarmOf(drone: Drone, view: ViewDefinition, frames: number) {
           width: size,
           height: size,
         };
-        const { color, parentIndex, ...plain } = member;
+        const { parentIndex, ...plain } = member;
         node = {
           ...plain,
           box: { ...member.box, ...box },

@@ -30,9 +30,9 @@ Elegant large fonts. Solid colors matching DESIGN.md.
 // Model visualisations shall be **actual models from Rhizome app**, with a gentle grid behind them, also from Rhizome app
 
 // System model animation starts. An unstructured, cramped cloud of the drone's
-// components floats in the bottom half of the screen: small boxes with their
-// icon alone, joined by thin lines. They drift slowly around each other, like a
-// fish school or an animation of a large graph
+// components floats in the bottom half of the screen. Each small box shows only
+// its icon and keeps its assigned component color throughout. Thin lines join
+// the boxes as they drift around each other like a school of fish.
 
 > With Rhizome, you no longer have to maintain:
 >
@@ -43,7 +43,7 @@ Elegant large fonts. Solid colors matching DESIGN.md.
 > Rhizome can draw diagrams of your model on different layers of abstraction..
 
 // System model smoothly transitions to the `drone.hcl` view from the Drone examples:
-// the boxes grow and take their colors, the connections are routed, names come last.
+// the boxes grow, the connections are routed, and names come last.
 // After 1 second, it goes back to the unstructured cloud of components.
 // After 1 second of unstructured cloud view, next text segment.
 
