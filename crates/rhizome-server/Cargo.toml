@@ -19,7 +19,7 @@ async-trait = "0.1"
 # `ws`: the live-update socket (`/api/live`).
 axum = { version = "0.8", features = ["ws"] }
 # Already in the graph through rmcp: MCP carries pictures as base64.
-base64 = "0.22"
+base64 = "0.23"
 # Already in the graph through rand/uuid: session tokens (`sessions`).
 getrandom = "0.4"
 mime_guess = "2"
