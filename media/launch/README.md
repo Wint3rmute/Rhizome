@@ -44,13 +44,15 @@ Elegant large fonts. Solid colors matching DESIGN.md.
 
 // System model smoothly transitions to the `drone.hcl` view from the Drone examples:
 // the cloud contracts, then boxes arc into place and grow in a wave.
-// The connections are routed and names come last.
+// Each line slides to its ports and bends into its final route. Arrowheads,
+// port labels and connection names appear once the lines are in place.
 // Hold the diagram for 1 second, then collapse into the cloud over 35 frames (30 fps).
 // After 1 second of unstructured cloud view, next text segment.
 
 > ..and from different engineering perspectives
 
 // Cloud model smoothly transitions to the `flight-controller.hcl` view from the Drone examples.
+// Its connections bend into place the same way as in the drone view.
 
 > And when you modify your system, all of those things don't drift away..
 

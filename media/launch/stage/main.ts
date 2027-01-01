@@ -27,10 +27,6 @@ import { during, eased } from "./time";
 /** How far the diagram moves over, in pixels, to make room for diagnostics. */
 const ROOM = 330;
 
-/** The names of the diagram come in with it; the swarm has none. */
-const words = (opacity: number) =>
-  document.documentElement.style.setProperty("--words", String(opacity));
-
 /** Sets `window.launchFrame`, which puts a frame of the video on the stage. */
 function direct(drone: Drone): void {
   const swarm = swarmOf(drone, drone.viewOf("drone"), OVERVIEW_FRAMES);
@@ -96,7 +92,7 @@ function direct(drone: Drone): void {
     length: number,
   ) => {
     if (action === "verify" || action === "sync" || action === "alert") {
-      words(1);
+      stage.assembly = 1;
       verify(action === "sync" ? length : since, length, action === "alert");
       return;
     }
@@ -107,7 +103,7 @@ function direct(drone: Drone): void {
         : action === "derive"
           ? droneProgress(since)
           : during(since, 0, framesOf(2.5));
-    words(during(t, 0.72, 1));
+    stage.assembly = t;
     show(
       "swarm",
       t === 1 ? target.target : target.scene(frame, t),

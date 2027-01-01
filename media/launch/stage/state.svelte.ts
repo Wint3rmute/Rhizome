@@ -10,6 +10,8 @@ class Shown {
     overlays: [],
   });
   camera = $state.raw<Camera>({ x: 0, y: 0, zoom: 1 });
+  /** From the loose cloud (0) to a fully labelled diagram (1). */
+  assembly = $state(1);
   viewKey = $state("");
 }
 

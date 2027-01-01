@@ -11,6 +11,7 @@
     "@fontsource-variable/jetbrains-mono": "5.3.1",
     "@remotion/cli": "4.0.551",
     "@remotion/media": "4.0.551",
+    "@remotion/paths": "4.0.551",
     "lucide-react": "1.97.0",
     "opentype.js": "2.0.0",
     "react": "19.3.1",

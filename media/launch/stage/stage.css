@@ -21,6 +21,17 @@ body {
   stroke-width: 1px;
 }
 
+.routing [data-testid="diagram-guide"] {
+  clip-path: url("#guide-clip");
+}
+
 [data-testid="diagram-guide"] path {
   stroke-dasharray: none;
+}
+
+/* The stroke is already in place when its arrowheads and labels appear. */
+.assembling [data-testid="diagram-port"],
+.assembling .diagram-edge-head,
+.assembling [data-testid="diagram-connection-label"] {
+  opacity: var(--details, 1);
 }
