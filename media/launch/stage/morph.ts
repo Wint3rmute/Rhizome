@@ -45,7 +45,9 @@ const SWARM = [
 /** The side of a box in the swarm, hardly more than its icon. */
 const SMALL = 40;
 const ICON = 22;
-/** Guides have reached the ports. Only the annotations remain to appear. */
+/** Assembly progress at the start of routing, the port reveal and handoff. */
+export const BENDING = 0.53;
+export const PORTS = 0.725;
 export const ROUTED = 0.81;
 /** Play six extra seconds of swarm motion before the drone assembles. */
 const OPENING_ADVANCE = framesOf(6);
@@ -166,7 +168,12 @@ export function swarmOf(
       .map((node, i, all) => [node.id, 0.115 + (0.25 * i) / (all.length - 1)]),
   );
 
-  const scene = (frame: number, t: number): DiagramScene => {
+  const scene = (
+    frame: number,
+    t: number,
+    returning: boolean,
+  ): DiagramScene => {
+    const showDetails = t >= (returning ? ROUTED : PORTS);
     const sample = swarmFrame(frame);
     const n = Math.floor(sample);
     const squeeze = 1 - 0.18 * Math.sin(Math.PI * during(t, 0, 0.31));
@@ -210,7 +217,7 @@ export function swarmOf(
             to: layouts.get(goal.id)!,
             t: growth,
           },
-          ports: t >= ROUTED ? goal.ports : [],
+          ports: showDetails ? goal.ports : [],
         };
       } else {
         // The parts of the flight controller fold into it, and what the view
@@ -249,7 +256,7 @@ export function swarmOf(
     // Both paths come from the canvas. Bend each moving guide into its
     // connection's route, then let the real edge take over at the same path.
     // Match by id: motor-control and power-bec connect the same two boxes.
-    const bend = eased(t, 0.53, ROUTED);
+    const bend = eased(t, BENDING, ROUTED);
     const lines = links.flatMap(({ id, a, b }) => {
       if (bend === 1) return [];
       const route = routes.get(id);
@@ -285,7 +292,7 @@ export function swarmOf(
     return {
       nodes,
       lines,
-      edges: bend === 1 ? target.edges : [],
+      edges: showDetails ? target.edges : [],
       notes: [],
       overlays: [],
     };

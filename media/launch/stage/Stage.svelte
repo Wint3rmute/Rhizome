@@ -1,13 +1,20 @@
 <script lang="ts">
   import DiagramSceneView from "../../../web/src/routes/projects/[namespace]/[project]/modeling/DiagramSceneView.svelte";
-  import { ROUTED } from "./morph";
+  import { BENDING, PORTS, ROUTED } from "./morph";
   import { during } from "./time";
   import { stage } from "./state.svelte";
   import { CANVAS } from "../../remotion/src/launch/script";
 
-  // Double the fade-in speed without moving its start or changing the fade-out.
-  const labelOpacity = (start: number, end: number) =>
-    during(stage.assembly, start, stage.returning ? end : (start + end) / 2);
+  // Keep the original fade-out on the faster return to the cloud.
+  const fade = (
+    start: number,
+    end: number,
+    returnStart = ROUTED,
+    returnEnd = 0.96,
+  ) =>
+    stage.returning
+      ? during(stage.assembly, returnStart, returnEnd)
+      : during(stage.assembly, start, end);
 
   // A port can be around the corner from the old attachment. Mask the
   // guides to the space inside the parent and outside its children while
@@ -26,9 +33,9 @@
 
 <div
   class:assembling={stage.assembly < 1}
-  style:--words={labelOpacity(0.72, 1)}
-  style:--details={labelOpacity(ROUTED, 0.96)}
-  style:--arrows={during(stage.assembly, ROUTED, 0.96)}
+  style:--words={fade(BENDING, BENDING + 0.14, 0.72, 1)}
+  style:--details={fade(PORTS, PORTS + 0.075)}
+  style:--arrows={fade(ROUTED - 0.055, ROUTED)}
   class:routing={!!guideClip}
   style="width: {CANVAS.width}px; height: {CANVAS.height}px; display: flex"
 >
