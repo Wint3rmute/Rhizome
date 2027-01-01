@@ -31,7 +31,10 @@ body {
 
 /* The stroke is already in place when its arrowheads and labels appear. */
 .assembling [data-testid="diagram-port"],
-.assembling .diagram-edge-head,
 .assembling [data-testid="diagram-connection-label"] {
   opacity: var(--details, 1);
+}
+
+.assembling .diagram-edge-head {
+  opacity: var(--arrows, 1);
 }
