@@ -1,6 +1,9 @@
 // The swarm of loose components, and the way from it to the drone diagram.
 import type { LabelLayout, ViewDefinition } from "rhizome";
-import { sceneBounds } from "../../../web/src/routes/projects/[namespace]/[project]/modeling/blend";
+import {
+  blendCamera,
+  sceneBounds,
+} from "../../../web/src/routes/projects/[namespace]/[project]/modeling/blend";
 import { drawingOf } from "../../../web/src/routes/projects/[namespace]/[project]/modeling/drawing";
 import {
   boxCenter,
@@ -20,7 +23,7 @@ import {
 } from "../../remotion/src/launch/script";
 
 import { fit, type Drone } from "./drone";
-import { swim } from "./swarm";
+import { swim, type Point } from "./swarm";
 import { during, eased, mix } from "./time";
 
 // The loose components of the swarm, before there is any view of them.
@@ -53,7 +56,12 @@ const bare = (size: number): LabelLayout => ({
 /**
  * The swarm that turns into `view`, for `frames` frames of the video.
  */
-export function swarmOf(drone: Drone, view: ViewDefinition, frames: number) {
+export function swarmOf(
+  drone: Drone,
+  view: ViewDefinition,
+  frames: number,
+  cloudCenter?: Point,
+) {
   const target = drone.scene(view);
   const goals = new Map(target.nodes.map((node) => [node.id, node]));
   const layouts = new Map(
@@ -64,6 +72,24 @@ export function swarmOf(drone: Drone, view: ViewDefinition, frames: number) {
     zoom: 2,
     x: origin.x - CANVAS.width / 4,
     y: origin.y - CANVAS.height / 4,
+  };
+
+  const targetCamera = fit(target);
+  // Pan the camera and loose boxes together so only the grid moves beneath
+  // them. Finish the pan before the diagram's own routes appear.
+  const start = cloudCenter ?? origin;
+  const routeStart = 0.68;
+  const pan = (t: number) => {
+    const remaining = 1 - eased(t, 0.08, routeStart);
+    return {
+      x: (start.x - origin.x) * remaining,
+      y: (start.y - origin.y) * remaining,
+    };
+  };
+  const cameraAt = (t: number) => {
+    const view = blendCamera(camera, targetCamera, eased(t, 0.08, 0.8));
+    const offset = pan(t);
+    return { ...view, x: view.x + offset.x, y: view.y + offset.y };
   };
 
   // Every component of the swarm, and the connections between them.
@@ -144,6 +170,7 @@ export function swarmOf(drone: Drone, view: ViewDefinition, frames: number) {
         y: origin.y + squeeze * mix(y, next.y, sample - n),
       };
     });
+    const offset = pan(t);
     const boxes = new Map<number, Box>();
     // What only the diagram has, such as the box around the drone.
     const nodes: DiagramNode[] = target.nodes
@@ -171,7 +198,6 @@ export function swarmOf(drone: Drone, view: ViewDefinition, frames: number) {
         };
         node = {
           ...goal,
-          box: { ...goal.box, ...box },
           labelTween: {
             from: bare(SMALL),
             to: layouts.get(goal.id)!,
@@ -202,11 +228,13 @@ export function swarmOf(drone: Drone, view: ViewDefinition, frames: number) {
         const { parentIndex, ...plain } = member;
         node = {
           ...plain,
-          box: { ...member.box, ...box },
           opacity: 1 - during(t, 0.15, 0.5),
           labelTween: { from: bare(size), to: bare(size), t: 0 },
         };
       }
+      box.x += offset.x;
+      box.y += offset.y;
+      node.box = { ...node.box, ...box };
       boxes.set(member.index, box);
       nodes.push(node);
     });
@@ -236,7 +264,7 @@ export function swarmOf(drone: Drone, view: ViewDefinition, frames: number) {
     });
 
     // The diagram's connections and ports fade in once its boxes are there.
-    const drawn = during(t, 0.68, 0.92);
+    const drawn = during(t, routeStart, 0.92);
     for (const node of drawn > 0 ? nodes : []) {
       const ports = goals.get(node.id)?.ports;
       if (ports)
@@ -255,9 +283,9 @@ export function swarmOf(drone: Drone, view: ViewDefinition, frames: number) {
   };
 
   return {
-    camera,
+    origin,
+    cameraAt,
     target,
-    targetCamera: fit(target),
     scene,
   };
 }
