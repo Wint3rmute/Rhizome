@@ -1,5 +1,9 @@
 ## Unreleased
 
+### Feat
+
+- **web**: show diagnostics on hover for components and connections
+
 ### Fix
 
 - **server**: report rhizome_live_sockets as 0 before any client connects
