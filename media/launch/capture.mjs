@@ -4,6 +4,7 @@
 // Needs the WASM package (`just wasm`) and web/'s dependencies.
 
 import { saveCamera } from "./camera.mjs";
+import assert from "node:assert/strict";
 import { createRequire } from "node:module";
 import { mkdir, rm } from "node:fs/promises";
 import { fileURLToPath } from "node:url";
@@ -84,6 +85,13 @@ try {
   await page.clock.pauseAt(60_000);
 
   if (snapshots) {
+    // Both captions meet on the same cloud. Changing the diagram target
+    // must not move the grid underneath it.
+    const viewBoxAt = async (frame) => {
+      await page.evaluate((n) => window.launchFrame(n), frame);
+      await page.clock.runFor(Math.round(1000 / FPS));
+      return page.locator("svg.diagram-stage").getAttribute("viewBox");
+    };
     // The drone returns to the cloud before its caption ends.
     let end = 0;
     for (const { show, seconds } of OVERVIEW) {
@@ -96,6 +104,15 @@ try {
             ? "02-flight-controller.png"
             : null;
       if (!name) continue;
+      if (show === "perspectives") {
+        const before = await viewBoxAt(start - 1);
+        assert.ok(before, "diagram stage has no viewBox");
+        assert.equal(
+          await viewBoxAt(start),
+          before,
+          "grid jumped between captions",
+        );
+      }
       await page.evaluate(
         (n) => window.launchFrame(n),
         show === "derive" ? start + DRONE_STILL : end - 1,

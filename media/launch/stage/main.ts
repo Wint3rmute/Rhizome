@@ -3,10 +3,7 @@
 import { mount } from "svelte";
 import init from "rhizome";
 import "./stage.css";
-import {
-  blendCamera,
-  type Camera,
-} from "../../../web/src/routes/projects/[namespace]/[project]/modeling/blend";
+import type { Camera } from "../../../web/src/routes/projects/[namespace]/[project]/modeling/blend";
 import type {
   DiagramNode,
   DiagramScene,
@@ -37,10 +34,13 @@ const words = (opacity: number) =>
 /** Sets `window.launchFrame`, which puts a frame of the video on the stage. */
 function direct(drone: Drone): void {
   const swarm = swarmOf(drone, drone.viewOf("drone"), OVERVIEW_FRAMES);
+  // Keep the cloud and its grid in the same world coordinates until the
+  // camera starts moving towards the flight controller.
   const controller = swarmOf(
     drone,
     drone.viewOf("flight-controller"),
     OVERVIEW_FRAMES,
+    swarm.origin,
   );
   // Both removed connections originate at the MCU. Highlight it once
   // while the diagnostics card lists all affected components.
@@ -111,7 +111,7 @@ function direct(drone: Drone): void {
     show(
       "swarm",
       t === 1 ? target.target : target.scene(frame, t),
-      blendCamera(target.camera, target.targetCamera, eased(t, 0.08, 0.8)),
+      target.cameraAt(t),
     );
   };
 
