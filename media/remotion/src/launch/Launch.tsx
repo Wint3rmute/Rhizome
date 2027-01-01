@@ -71,7 +71,15 @@ const Reveal: React.FC<{ frame: number }> = ({ frame }) => {
     (SCREEN_WIDTH * SCREEN.height) / SCREEN.width,
   );
   const scale = height / crop.height;
-  const width = crop.width * scale;
+  const dissolve = interpolate(frame, [3, REVEAL_FRAMES / 2], [0, 1], {
+    ...clamp,
+    easing: Easing.inOut(Easing.cubic),
+  });
+  // Diagnostics pushed the diagram right. Close up the space to the left
+  // of the editor as the warning fades, keeping both images aligned.
+  const trim = Math.max(0, -crop.x) * dissolve;
+  const left = crop.x + trim;
+  const width = (crop.width - trim) * scale;
   // The two images share a coordinate system. Dissolve only the canvas
   // surface while the toolbars and sidebars enter from outside the crop.
   return (
@@ -92,7 +100,7 @@ const Reveal: React.FC<{ frame: number }> = ({ frame }) => {
         src={staticFile("launch/modeling/00000.jpg")}
         style={{
           position: "absolute",
-          left: -crop.x * scale,
+          left: -left * scale,
           top: -crop.y * scale,
           width: SCREEN.width * scale,
           height: SCREEN.height * scale,
@@ -100,14 +108,14 @@ const Reveal: React.FC<{ frame: number }> = ({ frame }) => {
       />
       <Img
         src={staticFile(
-          `launch/overview/${String(REVEAL_START).padStart(5, "0")}.png`,
+          `launch/overview/${String(REVEAL_START - 1).padStart(5, "0")}.png`,
         )}
         style={{
           position: "absolute",
-          left: (start.x - crop.x) * scale,
+          left: (start.x - left) * scale,
           top: (start.y - crop.y) * scale,
           width: start.width * scale,
-          opacity: interpolate(t, [0, 0.25], [1, 0], clamp),
+          opacity: 1 - dissolve,
         }}
       />
     </div>

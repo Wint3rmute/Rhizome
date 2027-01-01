@@ -107,7 +107,7 @@ try {
     await rm(out, { recursive: true, force: true });
     await mkdir(out, { recursive: true });
 
-    for (let frame = 0; frame <= REVEAL_START; frame++) {
+    for (let frame = 0; frame < REVEAL_START; frame++) {
       await page.evaluate((n) => window.launchFrame(n), frame);
       await page.clock.runFor(
         Math.round(((frame + 1) * 1000) / FPS) -
@@ -119,7 +119,7 @@ try {
     }
 
     await saveCamera(page.locator("svg.diagram-stage"), out);
-    console.log(`filmed ${REVEAL_START + 1} frames into ${out}`);
+    console.log(`filmed ${REVEAL_START} frames into ${out}`);
   }
   // The app's diagnostics panel, sharp enough to be shown large.
   const card = await open({ deviceScaleFactor: 3 });
