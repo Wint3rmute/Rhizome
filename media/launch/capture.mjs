@@ -102,7 +102,7 @@ try {
     const checkRoutes = async (frame, count) => {
       await seek(frame);
       const strokes = page.locator(
-        '[data-testid="diagram-guide"] path, .diagram-edge-line',
+        '[data-testid="diagram-guide"] path, .diagram-edge-line:visible',
       );
       assert.equal(
         await strokes.count(),
@@ -121,9 +121,14 @@ try {
         );
       assert.ok(bending, `no bends at frame ${frame}`);
     };
-    // At 90% of assembly all three label fades should be complete.
+    // Just before the routes settle all three label fades should be complete.
     const checkLabels = async (frame) => {
       await seek(frame);
+      assert.equal(
+        await page.locator(".diagram-edge-line:visible").count(),
+        0,
+        "fixed routes appeared over moving guides",
+      );
       for (const selector of [
         '[data-testid="diagram-node-body"] > text',
         '[data-testid="diagram-port"]',
@@ -153,7 +158,7 @@ try {
       if (!name) continue;
       if (show === "derive") {
         await checkRoutes(start + framesOf(2.1), 6);
-        await checkLabels(start + framesOf(2.7));
+        await checkLabels(start + framesOf(2.4));
         await checkRoutes(start + framesOf(4.33), 6);
       }
       if (show === "perspectives") {
@@ -165,7 +170,7 @@ try {
           "grid jumped between captions",
         );
         await checkRoutes(start + framesOf(1.75), 2);
-        await checkLabels(start + framesOf(2.25));
+        await checkLabels(start + framesOf(2));
       }
       await page.evaluate(
         (n) => window.launchFrame(n),

@@ -29,7 +29,12 @@ body {
   stroke-dasharray: none;
 }
 
-/* The stroke is already in place when its arrowheads and labels appear. */
+/* Let the canvas show labels early, but keep the moving guide as the
+   only visible stroke until it reaches the final route. */
+.routing .diagram-edge-line {
+  display: none;
+}
+
 .assembling [data-testid="diagram-port"],
 .assembling [data-testid="diagram-connection-label"] {
   opacity: var(--details, 1);

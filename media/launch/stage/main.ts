@@ -108,7 +108,7 @@ function direct(drone: Drone): void {
       action === "derive" && since > 0 && t < droneProgress(since - 1);
     show(
       "swarm",
-      t === 1 ? target.target : target.scene(frame, t),
+      t === 1 ? target.target : target.scene(frame, t, stage.returning),
       target.cameraAt(t),
     );
   };
