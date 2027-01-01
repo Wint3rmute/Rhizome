@@ -32,7 +32,7 @@ Elegant large fonts. Solid colors matching DESIGN.md.
 // System model animation starts. An unstructured, cramped cloud of the drone's
 // components floats in the bottom half of the screen. Each small box shows only
 // its icon and keeps its assigned component color throughout. Thin lines join
-// the boxes as they drift around each other like a school of fish.
+// the boxes as they weave past each other in a tight, restless cluster.
 
 > With Rhizome, you no longer have to maintain:
 >
@@ -43,8 +43,9 @@ Elegant large fonts. Solid colors matching DESIGN.md.
 > Rhizome can draw diagrams of your model on different layers of abstraction..
 
 // System model smoothly transitions to the `drone.hcl` view from the Drone examples:
-// the boxes grow, the connections are routed, and names come last.
-// After 1 second, it goes back to the unstructured cloud of components.
+// the cloud contracts, then boxes arc into place and grow in a wave.
+// The connections are routed and names come last.
+// Hold the diagram for 1 second, then collapse into the cloud over 35 frames (30 fps).
 // After 1 second of unstructured cloud view, next text segment.
 
 > ..and from different engineering perspectives

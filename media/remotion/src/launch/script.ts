@@ -21,16 +21,30 @@ export const framesOf = (seconds: number): number => Math.round(seconds * FPS);
 
 const draw = framesOf(3);
 const hold = framesOf(1);
-const reverse = framesOf(1.5);
+const returnSpeed = 1.3;
+const returnFrames = framesOf(1.5);
+const reverse = Math.round(returnFrames / returnSpeed);
 const cloud = framesOf(1);
 export const DRONE_STILL = draw + Math.floor(hold / 2);
+
+// Sample the original motion at each output frame's midpoint. Both the
+// moving components and their progress toward the diagram use this clock.
+function returnFrame(elapsed: number): number {
+  if (elapsed < 0) return elapsed;
+  if (elapsed >= reverse) return elapsed + returnFrames - reverse;
+  return (elapsed + 0.5) * returnSpeed - 0.5;
+}
+
 export function droneProgress(frame: number): number {
   if (frame < draw) return frame / draw;
   if (frame < draw + hold) return 1;
-  return Math.max(0, 1 - (frame - draw - hold + 1) / (reverse + 1));
+  return Math.max(
+    0,
+    1 - (returnFrame(frame - draw - hold) + 1) / (returnFrames + 1),
+  );
 }
 
-export const OVERVIEW: Beat[] = [
+const opening: Beat[] = [
   { text: "Rhizome is a **systems modeler**.", seconds: 2.5, show: "cloud" },
   {
     text: "It lets you create a virtual model of your system and **validate it**, before you build anything.",
@@ -47,6 +61,19 @@ export const OVERVIEW: Beat[] = [
       "Knowledge bases for your agents",
     ],
   },
+];
+
+export const DRAW_START = opening.reduce(
+  (sum, beat) => sum + framesOf(beat.seconds),
+  0,
+);
+const returnStart = DRAW_START + draw + hold;
+export const CLOUD_RETURN = returnStart + returnFrames;
+export const swarmFrame = (frame: number) =>
+  returnStart + returnFrame(frame - returnStart);
+
+export const OVERVIEW: Beat[] = [
+  ...opening,
   {
     text: "Rhizome can draw diagrams of your model on different **layers of abstraction**..",
     seconds: (draw + hold + reverse + cloud) / FPS,
