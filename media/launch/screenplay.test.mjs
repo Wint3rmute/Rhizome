@@ -29,3 +29,18 @@ test("the drone and returning cloud each hold for one second", async () => {
     framesOf(1),
   );
 });
+
+test("only the return to the cloud plays 30% faster", async () => {
+  const { droneProgress, framesOf } =
+    await import("../remotion/src/launch/script.ts");
+  const beat = OVERVIEW.find((b) => b.show === "derive");
+  const start = framesOf(4);
+  const duration = framesOf(1.5 / 1.3);
+  assert.equal(droneProgress(framesOf(1.5)), 0.5);
+  assert.equal(framesOf(beat.seconds), start + duration + framesOf(1));
+  assert.equal(droneProgress(start - 1), 1);
+  for (let i = 0; i < duration; i++) {
+    assert.ok(droneProgress(start + i) < droneProgress(start + i - 1));
+  }
+  assert.equal(droneProgress(start + duration), 0);
+});

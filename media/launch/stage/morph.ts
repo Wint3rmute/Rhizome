@@ -10,7 +10,14 @@ import type {
   DiagramNode,
   DiagramScene,
 } from "../../../web/src/routes/projects/[namespace]/[project]/modeling/scene";
-import { CANVAS, FPS, framesOf } from "../../remotion/src/launch/script";
+import {
+  CANVAS,
+  FPS,
+  framesOf,
+  DRAW_START,
+  CLOUD_RETURN,
+  swarmFrame,
+} from "../../remotion/src/launch/script";
 
 import { fit, type Drone } from "./drone";
 import { swim } from "./swarm";
@@ -34,8 +41,6 @@ const SWARM = [
 /** The side of a box in the swarm, hardly more than its icon. */
 const SMALL = 40;
 const ICON = 22;
-/** How slowly the swarm's own time runs, so that it drifts and can be read. */
-const CALM = 0.2;
 /** How long it has been swimming when the video meets it, as a school. */
 const WARM = framesOf(6);
 
@@ -88,15 +93,31 @@ export function swarmOf(drone: Drone, view: ViewDefinition, frames: number) {
     return a === undefined || b === undefined || a === b ? [] : [[a, b]];
   });
 
+  // The swarm surges as each diagram forms and as the drone collapses.
+  let elapsed = WARM;
+  const clocks = Array.from(
+    { length: Math.ceil(swarmFrame(frames)) + 1 },
+    (_, frame) => {
+      const seconds = frame / FPS;
+      const surge = (at: number) => Math.exp(-(((seconds - at) / 0.42) ** 2));
+      const clock = elapsed;
+      const draw = DRAW_START / FPS;
+      const back = CLOUD_RETURN / FPS;
+      elapsed +=
+        0.68 +
+        0.12 * Math.sin(seconds * 2.7) +
+        0.75 * (surge(draw + 0.05) + surge(back - 0.15) + surge(back + 1.05));
+      return clock;
+    },
+  );
   const swum = swim({
     count: SWARM.length,
     links,
-    frames: WARM + Math.ceil(frames * CALM) + FPS,
+    frames: Math.ceil(elapsed) + FPS,
     fps: FPS,
-    radius: { x: 215, y: 68 },
+    radius: { x: 100, y: 65 },
   });
-  const path = Array.from({ length: frames }, (_, frame) => {
-    const clock = WARM + frame * CALM;
+  const path = clocks.map((clock) => {
     const i = Math.floor(clock);
     return swum[i]!.map((at, k) => ({
       x: mix(at.x, swum[i + 1]![k]!.x, clock - i),
@@ -107,14 +128,20 @@ export function swarmOf(drone: Drone, view: ViewDefinition, frames: number) {
   const landing = new Map(
     [...target.nodes]
       .sort((a, b) => a.box.x - b.box.x)
-      .map((node, i, all) => [node.id, (0.2 * i) / (all.length - 1)]),
+      .map((node, i, all) => [node.id, 0.115 + (0.25 * i) / (all.length - 1)]),
   );
 
   const scene = (frame: number, t: number): DiagramScene => {
-    const at = path[frame]!.map(({ x, y }) => ({
-      x: origin.x + x,
-      y: origin.y + y,
-    }));
+    const sample = swarmFrame(frame);
+    const n = Math.floor(sample);
+    const squeeze = 1 - 0.18 * Math.sin(Math.PI * during(t, 0, 0.31));
+    const at = path[n]!.map(({ x, y }, i) => {
+      const next = path[n + 1]![i]!;
+      return {
+        x: origin.x + squeeze * mix(x, next.x, sample - n),
+        y: origin.y + squeeze * mix(y, next.y, sample - n),
+      };
+    });
     const boxes = new Map<number, Box>();
     // What only the diagram has, such as the box around the drone.
     const nodes: DiagramNode[] = target.nodes
@@ -127,20 +154,27 @@ export function swarmOf(drone: Drone, view: ViewDefinition, frames: number) {
       let box: Box;
       let node: DiagramNode;
       if (goal) {
-        const p = eased(t, landing.get(goal.id)!, landing.get(goal.id)! + 0.55);
+        const p = eased(t, landing.get(goal.id)!, landing.get(goal.id)! + 0.36);
         const to = boxCenter(goal.box);
-        const width = mix(SMALL, goal.box.width, p);
-        const height = mix(SMALL, goal.box.height, p);
+        // Arc in opposite directions and grow only after leaving the cluster.
+        const bend = (i % 2 ? 1 : -1) * Math.sin(p * Math.PI) * 0.14;
+        const growth = eased(p, 0.22, 1);
+        const width = mix(SMALL, goal.box.width, growth);
+        const height = mix(SMALL, goal.box.height, growth);
         box = {
-          x: mix(here.x, to.x, p) - width / 2,
-          y: mix(here.y, to.y, p) - height / 2,
+          x: mix(here.x, to.x, p) - bend * (to.y - here.y) - width / 2,
+          y: mix(here.y, to.y, p) + bend * (to.x - here.x) - height / 2,
           width,
           height,
         };
         node = {
           ...goal,
           box: { ...goal.box, ...box },
-          labelTween: { from: bare(SMALL), to: layouts.get(goal.id)!, t: p },
+          labelTween: {
+            from: bare(SMALL),
+            to: layouts.get(goal.id)!,
+            t: growth,
+          },
           ports: [],
         };
       } else {

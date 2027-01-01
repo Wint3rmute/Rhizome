@@ -13,7 +13,7 @@ export interface Swarm {
   links: [number, number][];
   frames: number;
   fps: number;
-  /** The water they keep to, around 0, 0. */
+  /** Initial spread around the centre. */
   radius: Point;
 }
 
@@ -28,11 +28,11 @@ function random(seed: number): () => number {
   };
 }
 
-/** Nearer than this, two push apart. Smaller than a box, so boxes overlap. */
-const ELBOW = 42;
+/** Nearer than this, two push apart. A soft push still allows overlap. */
+const ELBOW = 46;
 const SIGHT = 100;
-const SLOWEST = 32;
-const FASTEST = 85;
+const SLOWEST = 48;
+const FASTEST = 150;
 
 /** The positions of every member on every frame. */
 export function swim({ count, links, frames, fps, radius }: Swarm): Point[][] {
@@ -56,8 +56,8 @@ export function swim({ count, links, frames, fps, radius }: Swarm): Point[][] {
     path.push(fish.map(({ x, y }) => ({ x, y })));
     const time = frame * dt;
     const eye = {
-      x: 40 * Math.sin(time * 0.6),
-      y: 20 * Math.sin(time * 0.9),
+      x: 12 * Math.sin(time * 0.6),
+      y: 8 * Math.sin(time * 0.9),
     };
     // Where the school is as a whole, so that it can be steered to the eye.
     const middle = {
@@ -68,15 +68,14 @@ export function swim({ count, links, frames, fps, radius }: Swarm): Point[][] {
       const dx = one.x - eye.x;
       const dy = one.y - eye.y;
       const away = Math.hypot(dx, dy) || 1;
-      // Round the eye of the school, in a ring about it, so that they neither
-      // bunch up in the middle nor leave the water.
-      const out = 0.7 - Math.hypot(dx / radius.x, dy / radius.y);
-      let ax = (-dy / away) * 45 + (dx / away) * out * 110;
-      let ay = (dx / away) * 45 + (dy / away) * out * 110;
+      // Pull inward and alternate the spin so neighbours cross paths.
+      const spin = (i % 2 ? -1 : 1) * 90;
+      let ax = -dx * 2.6 - (dy / away) * spin - one.vx * 0.95;
+      let ay = -dy * 4.3 + (dx / away) * spin - one.vy * 0.95;
       ax += (eye.x - middle.x) * 2;
       ay += (eye.y - middle.y) * 2;
-      ax += 60 * Math.sin(time * one.pace[0]! * 1.7 + one.phase[0]!);
-      ay += 60 * Math.cos(time * one.pace[1]! * 1.7 + one.phase[1]!);
+      ax += 270 * Math.sin(time * one.pace[0]! * 2.8 + one.phase[0]!);
+      ay += 270 * Math.cos(time * one.pace[1]! * 2.8 + one.phase[1]!);
       let seen = 0;
       let vx = 0;
       let vy = 0;
@@ -84,8 +83,8 @@ export function swim({ count, links, frames, fps, radius }: Swarm): Point[][] {
         if (i === j) return;
         const gap = Math.hypot(one.x - other.x, one.y - other.y) || 1;
         if (gap < ELBOW) {
-          ax += ((one.x - other.x) / gap) * (ELBOW - gap) * 10;
-          ay += ((one.y - other.y) / gap) * (ELBOW - gap) * 10;
+          ax += ((one.x - other.x) / gap) * (ELBOW - gap) * 36;
+          ay += ((one.y - other.y) / gap) * (ELBOW - gap) * 36;
         }
         if (gap < SIGHT) {
           seen += 1;
@@ -94,14 +93,14 @@ export function swim({ count, links, frames, fps, radius }: Swarm): Point[][] {
         }
       });
       if (seen) {
-        ax += (vx / seen - one.vx) * 0.5;
-        ay += (vy / seen - one.vy) * 0.5;
+        ax += (vx / seen - one.vx) * 0.06;
+        ay += (vy / seen - one.vy) * 0.06;
       }
       for (const [a, b] of links) {
         if (a !== i && b !== i) continue;
         const other = fish[a === i ? b : a]!;
         const gap = Math.hypot(other.x - one.x, other.y - one.y) || 1;
-        const stretch = Math.max(0, gap - 110);
+        const stretch = Math.max(0, gap - 72);
         ax += ((other.x - one.x) / gap) * stretch * 0.7;
         ay += ((other.y - one.y) / gap) * stretch * 0.7;
       }
@@ -118,8 +117,8 @@ export function swim({ count, links, frames, fps, radius }: Swarm): Point[][] {
       one.y += one.vy * dt;
     });
   }
-  // Averaged over half a second, which takes the knocks out of the turns.
-  const reach = Math.round(fps / 4);
+  // Smooth the sharpest turns without losing short bursts of motion.
+  const reach = Math.round(fps / 12);
   return path.map((now, frame) => {
     const near = path.slice(Math.max(0, frame - reach), frame + reach + 1);
     return now.map((_, i) => ({
