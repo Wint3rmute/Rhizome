@@ -189,6 +189,8 @@
     type NewConnectionRequest,
     protocolUsage,
   } from "./newConnection";
+  import DiagnosticHover from "./DiagnosticHover.svelte";
+  import { diagramDiagnostics } from "./diagramDiagnostics";
   import DiagramCanvas from "./DiagramCanvas.svelte";
   import ThreadPinsLayer from "./ThreadPinsLayer.svelte";
   import ThreadsPanel from "../../../../../components/threads/ThreadsPanel.svelte";
@@ -335,6 +337,16 @@
   let systems = $derived(model ? model.systems() : []);
   let components = $derived(model ? model.components() : []);
   let connections = $derived(model ? model.connections() : []);
+
+  let diagnosticHover = $state<ReturnType<typeof DiagnosticHover>>();
+  const findings = $derived(
+    diagramDiagnostics(
+      projectModel.diagnostics,
+      components,
+      model?.ports() ?? [],
+      connections,
+    ),
+  );
 
   let compileErrors = $derived.by(() => {
     return (output?.diagnostics() ?? []).filter((d) => d.level === "Error");
@@ -4472,6 +4484,7 @@
   let editorScene = $derived.by(() => {
     const current = interaction;
     return buildEditorScene(viewScene, {
+      findings,
       selectedNodeIndexes:
         current.type === "marquee" ? marqueeCandidates : selected,
       connectHandles: current.type === "connecting" ? "all" : selected,
@@ -5303,7 +5316,11 @@
         onpointerup={onSvgMouseUp}
         onpointerleave={onSvgMouseLeave}
         {@attach touchGestures({ onPinch, onInterrupt: onTouchInterrupt })}
-        onwheel={onWheel}
+        onpointerdowncapture={() => diagnosticHover?.dismiss()}
+        onwheel={(event) => {
+          diagnosticHover?.dismiss();
+          onWheel(event);
+        }}
         oncontextmenu={openCanvasContextMenu}
         style="cursor: {canvasCursor({
           autoLayoutRunning,
@@ -5329,6 +5346,8 @@
           busy={autoLayoutRunning}
           frozen={stage.settling}
           translucentNodeIds={dragGhostIds}
+          onDiagnosticHover={(item, event) =>
+            diagnosticHover?.hover(item, event)}
           onNodePointerDown={onNodeMouseDown}
           {onNodeDblClick}
           onNodeContextMenu={openNodeContextMenu}
@@ -5374,6 +5393,20 @@
         {/if}
       </svg>
 
+      <DiagnosticHover
+        bind:this={diagnosticHover}
+        scene={editorScene}
+        disabled={interaction.type !== "idle" ||
+          stage.settling ||
+          autoLayoutRunning ||
+          !!contextMenu}
+        width={canvas_width}
+        height={canvas_height}
+        codeHref={resolve(
+          "/projects/[namespace]/[project]/code",
+          projectParams(projectId),
+        )}
+      />
       {#if contextMenu}
         <ContextMenu
           x={contextMenu.x}

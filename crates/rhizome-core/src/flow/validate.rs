@@ -200,6 +200,7 @@ fn validate_step(
 
 fn diagnostic(code: DiagnosticCode, file: &Path, line: SourceLine, message: String) -> Diagnostic {
     Diagnostic {
+        target: None,
         code,
         file: Some(file.to_path_buf()),
         line: line.0,

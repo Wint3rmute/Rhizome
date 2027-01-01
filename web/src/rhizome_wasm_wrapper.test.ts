@@ -183,6 +183,7 @@ system "computer-setup" {
     const w001 = result.diagnostics().find((d) => d.code === "W001");
     expect(w001?.file).toBe("main.hcl");
     expect(w001?.line).toBe(3);
+    expect(w001?.target).toEqual({ component: 1 });
     const e016 = result.diagnostics().find((d) => d.code === "E016");
     expect(e016?.file).toBe("views/empty.hcl");
     expect(e016?.line).toBeUndefined();

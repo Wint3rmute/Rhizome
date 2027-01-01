@@ -1,4 +1,4 @@
-use crate::diagnostics::SourceLocation;
+use crate::diagnostics::{DiagnosticTarget, SourceLocation};
 use crate::model::{
     Component, ComponentId, ComponentKind, ComponentParent, Connection, ConnectionEndpoint,
     ConnectionId, Diagnostic, DiagnosticCode, Field, FieldId, Message, MessageId, Model, Port,
@@ -506,13 +506,16 @@ fn register_component_inner(
         && !crate::model::is_model_color(c)
         && source.is_none()
     {
-        r.push_warning(
-            DiagnosticCode::W024,
-            location.as_ref(),
-            format!(
-                "component \"{label}\": {}",
-                crate::model::unknown_color_message(c)
-            ),
+        r.diagnostics.push(
+            Diagnostic::warning(
+                DiagnosticCode::W024,
+                format!(
+                    "component \"{label}\": {}",
+                    crate::model::unknown_color_message(c)
+                ),
+            )
+            .at(location.as_ref())
+            .about(DiagnosticTarget::Component(cid)),
         );
     }
     // Push placeholder; children/ports/connections filled in below.
@@ -698,6 +701,7 @@ fn process_ports(
             continue;
         }
 
+        let pid = PortId(r.model.ports.len());
         let role = lp.inner.role.clone();
 
         let proto_id = if let Some(ref proto_name) = lp.inner.protocol {
@@ -737,13 +741,16 @@ fn process_ports(
                     }
                     Some(pid)
                 } else {
-                    r.push_warning(
-                        DiagnosticCode::W014,
-                        lp.location.as_ref(),
-                        format!(
-                            "port `{}` in component `{}` references undefined protocol `{}`",
-                            lp.label, comp_label, proto_name
-                        ),
+                    r.diagnostics.push(
+                        Diagnostic::warning(
+                            DiagnosticCode::W014,
+                            format!(
+                                "port `{}` in component `{}` references undefined protocol `{}`",
+                                lp.label, comp_label, proto_name
+                            ),
+                        )
+                        .at(lp.location.as_ref())
+                        .about(DiagnosticTarget::Port(pid)),
                     );
                     None
                 }
@@ -752,7 +759,6 @@ fn process_ports(
             None
         };
 
-        let pid = PortId(r.model.ports.len());
         // Register in scope_index so connection endpoints can find it.
         r.scope_index.ports.insert((owner, lp.label.clone()), pid);
 

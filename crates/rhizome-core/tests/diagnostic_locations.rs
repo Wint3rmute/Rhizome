@@ -529,3 +529,52 @@ system "s" {
     // W021: `talk` is realized by a protocol that does not carry it.
     assert_eq!(line_of(src, "W021", "`talk`"), Some(12), "W021");
 }
+
+#[test]
+fn diagnostic_targets_distinguish_instances_sharing_a_port_declaration() {
+    use rhizome_core::diagnostics::DiagnosticTarget;
+
+    let result = compile(&[Source {
+        filename: FILE.to_owned(),
+        content: r#"component "sensor" {
+  leaf = true
+  port "p" { protocol = "unknown" }
+}
+system "home" {
+  instance "left" { source = "sensor" }
+  instance "right" { source = "sensor" }
+  instance "spare" { source = "sensor" }
+  connection "wire" {
+    from = "left/p"
+    to = "right/p"
+  }
+}"#
+        .to_owned(),
+    }]);
+    let model = result.model.expect("valid model");
+    let targets = |code| {
+        result
+            .diagnostics
+            .iter()
+            .filter(|d| d.code.code == code)
+            .map(|d| d.target.expect("model target"))
+            .collect::<Vec<_>>()
+    };
+    let spare = model
+        .components
+        .iter()
+        .find(|c| c.label == "spare")
+        .expect("spare");
+    assert_eq!(targets("W010"), [DiagnosticTarget::Port(spare.ports[0])]);
+    assert_eq!(
+        targets("W003"),
+        [DiagnosticTarget::Component(
+            model.ports[spare.ports[0].0].owner
+        )]
+    );
+    assert!(targets("W014").contains(&DiagnosticTarget::Port(spare.ports[0])));
+    assert_eq!(
+        targets("W019"),
+        [DiagnosticTarget::Connection(rhizome_core::ConnectionId(0))]
+    );
+}

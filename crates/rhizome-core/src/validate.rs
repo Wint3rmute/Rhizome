@@ -1,5 +1,6 @@
 //! Validation pass -- warning pass over the resolved Model.
 
+use crate::diagnostics::DiagnosticTarget;
 use crate::model::{
     ComponentId, ComponentKind, ComponentParent, Connection, ConnectionId, Diagnostic,
     DiagnosticCode, Model, PortId, ProtocolId, SourceLine, ViewDefinition,
@@ -30,7 +31,7 @@ pub fn validate(model: &Model) -> Vec<Diagnostic> {
     // pending). Only definitions are checked: an instance clones the
     // definition's body, so a structural defect would be reported on the
     // definition itself and must not be duplicated per instance.
-    for comp in &model.components {
+    for (cid, comp) in model.components.iter().enumerate() {
         if comp.kind == ComponentKind::Instance {
             continue;
         }
@@ -43,7 +44,8 @@ pub fn validate(model: &Model) -> Vec<Diagnostic> {
                         comp.label
                     ),
                 )
-                .at(comp.location.as_ref()),
+                .at(comp.location.as_ref())
+                .about(DiagnosticTarget::Component(ComponentId(cid))),
             );
         }
     }
@@ -86,7 +88,8 @@ pub fn validate(model: &Model) -> Vec<Diagnostic> {
                         comp.label, source_suffix
                     ),
                 )
-                .at(comp.location.as_ref()),
+                .at(comp.location.as_ref())
+                .about(DiagnosticTarget::Component(ComponentId(cid))),
             );
         }
     }
@@ -103,7 +106,7 @@ pub fn validate(model: &Model) -> Vec<Diagnostic> {
             );
         }
     }
-    for comp in &model.components {
+    for (cid, comp) in model.components.iter().enumerate() {
         if comp.kind == ComponentKind::Instance {
             continue;
         }
@@ -113,18 +116,20 @@ pub fn validate(model: &Model) -> Vec<Diagnostic> {
                     DiagnosticCode::W004,
                     format!("component `{}` is missing a full_name", comp.label),
                 )
-                .at(comp.location.as_ref()),
+                .at(comp.location.as_ref())
+                .about(DiagnosticTarget::Component(ComponentId(cid))),
             );
         }
     }
-    for conn in &model.connections {
+    for (idx, conn) in model.connections.iter().enumerate() {
         if conn.full_name.is_empty() {
             warnings.push(
                 Diagnostic::warning(
                     DiagnosticCode::W004,
                     format!("connection `{}` is missing a full_name", conn.label),
                 )
-                .at(conn.location.as_ref()),
+                .at(conn.location.as_ref())
+                .about(DiagnosticTarget::Connection(ConnectionId(idx))),
             );
         }
     }
@@ -141,7 +146,7 @@ pub fn validate(model: &Model) -> Vec<Diagnostic> {
     }
 
     // W005 -- connection `from` and `to` point to the same component
-    for conn in &model.connections {
+    for (idx, conn) in model.connections.iter().enumerate() {
         if conn.from.component == conn.to.component {
             warnings.push(
                 Diagnostic::warning(
@@ -151,14 +156,15 @@ pub fn validate(model: &Model) -> Vec<Diagnostic> {
                         conn.label
                     ),
                 )
-                .at(conn.location.as_ref()),
+                .at(conn.location.as_ref())
+                .about(DiagnosticTarget::Connection(ConnectionId(idx))),
             );
         }
     }
 
     // W006 -- `level` value decreases relative to parent (likely a mistake).
     // Systems are implicitly level 0 (SPEC.md §2.2).
-    for comp in &model.components {
+    for (cid, comp) in model.components.iter().enumerate() {
         let parent_level = match comp.parent {
             Some(ComponentParent::System(_)) => 0,
             Some(ComponentParent::Component(pid)) => model.component(pid).map_or(0, |c| c.level),
@@ -174,7 +180,8 @@ pub fn validate(model: &Model) -> Vec<Diagnostic> {
                         comp.label, comp.level, parent_level
                     ),
                 )
-                .at(comp.location.as_ref()),
+                .at(comp.location.as_ref())
+                .about(DiagnosticTarget::Component(ComponentId(cid))),
             );
         }
     }
@@ -203,14 +210,15 @@ pub fn validate(model: &Model) -> Vec<Diagnostic> {
                         conn.label, conn.level, parent_level
                     ),
                 )
-                .at(conn.location.as_ref()),
+                .at(conn.location.as_ref())
+                .about(DiagnosticTarget::Connection(ConnectionId(idx))),
             );
         }
     }
 
     // W008 -- both sides name ports but protocol values differ.
     // Skipped between delegation ends (identity, not complementarity).
-    for conn in &model.connections {
+    for (idx, conn) in model.connections.iter().enumerate() {
         if conn.is_delegation {
             continue;
         }
@@ -243,7 +251,8 @@ pub fn validate(model: &Model) -> Vec<Diagnostic> {
                             to_proto
                         ),
                     )
-                    .at(conn.location.as_ref()),
+                    .at(conn.location.as_ref())
+                    .about(DiagnosticTarget::Connection(ConnectionId(idx))),
                 );
             }
         }
@@ -282,7 +291,8 @@ pub fn validate(model: &Model) -> Vec<Diagnostic> {
                         DiagnosticCode::W010,
                         format!("port `{}` is not referenced by any connection", port.label),
                     )
-                    .at(port.location.as_ref()),
+                    .at(port.location.as_ref())
+                    .about(DiagnosticTarget::Port(PortId(idx))),
                 );
             }
         }
@@ -419,7 +429,8 @@ fn completeness_warnings(model: &Model) -> Vec<Diagnostic> {
                 DiagnosticCode::W019,
                 format!("connection `{}` is incomplete: {reason}", conn.label),
             )
-            .at(conn.location.as_ref()),
+            .at(conn.location.as_ref())
+            .about(DiagnosticTarget::Connection(ConnectionId(idx))),
         );
     }
     warnings
@@ -434,7 +445,10 @@ fn realization_warnings(model: &Model) -> Vec<Diagnostic> {
 
     for (idx, parent) in model.connections.iter().enumerate() {
         let parent_id = ConnectionId(idx);
-        warnings.extend(off_route_warning(model, parent, &keys));
+        warnings.extend(
+            off_route_warning(model, parent, &keys)
+                .map(|d| d.about(DiagnosticTarget::Connection(parent_id))),
+        );
         for &child_id in &parent.realized_by_ids {
             let Some(child) = model.connection(child_id) else {
                 continue;
@@ -463,7 +477,7 @@ fn realization_warnings(model: &Model) -> Vec<Diagnostic> {
                         name(p)
                     ),
                 )
-                .at(parent.location.as_ref()),
+                .at(parent.location.as_ref()).about(DiagnosticTarget::Connection(parent_id)),
                 );
             }
         }
@@ -550,23 +564,31 @@ pub fn validate_docs(
     let components = model
         .components
         .iter()
-        .filter(|comp| comp.kind != ComponentKind::Instance)
-        .map(|comp| ("component", &comp.label, comp.location.as_ref()));
+        .enumerate()
+        .filter(|(_, comp)| comp.kind != ComponentKind::Instance)
+        .map(|(i, comp)| {
+            (
+                "component",
+                &comp.label,
+                comp.location.as_ref(),
+                Some(DiagnosticTarget::Component(ComponentId(i))),
+            )
+        });
     let systems = model
         .systems
         .iter()
-        .map(|sys| ("system", &sys.label, sys.location.as_ref()));
-    for (kind, label, location) in components.chain(systems) {
+        .map(|sys| ("system", &sys.label, sys.location.as_ref(), None));
+    for (kind, label, location, target) in components.chain(systems) {
         if has_doc(label, doc_keys) {
             continue;
         }
-        warnings.push(
-            Diagnostic::warning(
-                DiagnosticCode::W018,
-                format!("{kind} `{label}` is missing documentation (`docs/{label}.md`)"),
-            )
-            .at(location),
-        );
+        let mut warning = Diagnostic::warning(
+            DiagnosticCode::W018,
+            format!("{kind} `{label}` is missing documentation (`docs/{label}.md`)"),
+        )
+        .at(location);
+        warning.target = target;
+        warnings.push(warning);
     }
     warnings
 }
@@ -871,6 +893,7 @@ fn view_diagnostic(
     message: String,
 ) -> Diagnostic {
     Diagnostic {
+        target: None,
         code,
         file: Some(file.to_path_buf()),
         line: line.0,

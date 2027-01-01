@@ -21,6 +21,7 @@
     diagnostic,
     location = null,
     specLink = true,
+    wrap = false,
     selected = false,
     onselect,
   }: {
@@ -38,6 +39,8 @@
      * (a page's own notice), which is then plain text.
      */
     specLink?: boolean;
+    /** Show the whole message in compact cards. */
+    wrap?: boolean;
     /** Marks the row as the one chosen with `onselect`. */
     selected?: boolean;
     /** Makes the message a button, which shows it in full. */
@@ -58,7 +61,7 @@
 <li
   class="flex gap-2 min-w-0 px-3 py-1.5 {selected
     ? 'bg-accent-tint'
-    : 'hover:bg-sunken'} {diagnostic.code === undefined || onselect
+    : 'hover:bg-sunken'} {diagnostic.code === undefined || onselect || wrap
     ? 'items-baseline'
     : 'items-center'}"
 >
@@ -120,8 +123,10 @@
     <!-- A code span is taller than the line. The padding keeps its frame from
          being cut off without making the row taller. -->
     <span
-      class="truncate min-w-0 flex-1 -my-0.5 py-0.5"
-      title={diagnostic.message}
+      class="min-w-0 flex-1 -my-0.5 py-0.5 {wrap
+        ? 'wrap-anywhere'
+        : 'truncate'}"
+      title={wrap ? undefined : diagnostic.message}
     >
       <!-- eslint-disable-next-line svelte/no-at-html-tags -- html is escaped by renderMessage (see markdownRenderer.ts) -->
       {@html renderMessage(diagnostic.message)}

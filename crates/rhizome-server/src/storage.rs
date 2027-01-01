@@ -2593,6 +2593,7 @@ fn validate_proposed_view(
         Ok(views) => views,
         Err(e) => {
             return Err(vec![rhizome_core::Diagnostic {
+                target: None,
                 code: rhizome_core::DiagnosticCode::E000,
                 file: Some(std::path::PathBuf::from(relative)),
                 line: None,

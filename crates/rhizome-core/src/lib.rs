@@ -425,6 +425,7 @@ pub fn compile(sources: &[Source]) -> CompileResult {
                     .extend(validate::validate_view(model, &views, &source.filename));
             }
             Err(e) => result.diagnostics.push(Diagnostic {
+                target: None,
                 code: DiagnosticCode::E000,
                 file: Some(PathBuf::from(&source.filename)),
                 line: e.line,

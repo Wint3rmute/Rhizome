@@ -13,6 +13,7 @@ import type {
   SceneNote,
   ScenePort,
 } from "rhizome";
+import type { diagramDiagnostics } from "./diagramDiagnostics";
 import type { Box, Point } from "./geometry";
 
 export type DiagramNodeHandles = "none" | "connect" | "resize" | "both";
@@ -66,6 +67,8 @@ export type DiagramOverlay =
   | { type: "rubber-band"; from: Point; to: Point };
 
 export interface DiagramScene {
+  /** Kept out of the geometry sent to draw_scene on each frame. */
+  findings?: ReturnType<typeof diagramDiagnostics> | undefined;
   nodes: DiagramNode[];
   lines?: DiagramLine[] | undefined;
   edges: DiagramEdge[];
@@ -102,6 +105,7 @@ export function buildReadOnlyScene(
 export function buildEditorScene(
   shown: Scene,
   state: {
+    findings?: DiagramScene["findings"];
     selectedNodeIndexes: ReadonlySet<number>;
     /** `"all"` while a connection drag is active — every node shows side handles and all of its ports, as something to drop on. Otherwise the set of indexes that show side handles. Resize handles are always on. */
     connectHandles: ReadonlySet<number> | "all";
@@ -122,6 +126,7 @@ export function buildEditorScene(
   }
 
   return {
+    findings: state.findings,
     nodes: shown.nodes.map((node) => ({
       ...node,
       ports:
