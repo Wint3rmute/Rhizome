@@ -2,6 +2,7 @@
 
 ### Feat
 
+- **web**: center warning badges on component corners and toggle them from the toolbar
 - **web**: show diagnostics on hover for components and connections
 
 ### Fix
