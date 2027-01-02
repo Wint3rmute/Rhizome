@@ -63,9 +63,10 @@ msrv:
 doc:
     nix run .#doc
 
-# Installs web/ dependencies. CI glue (the web tasks assume node_modules
-# exists); locally `just dev` covers this.
-install-web:
+# Installs web/ dependencies. Builds wasm first so the local `file:` dependency
+# in web/package.json exists on a clean checkout (CI downloads the wasm artifact
+# and calls `nix run .#install-web` directly).
+install-web: wasm
     nix run .#install-web
 
 test: wasm
