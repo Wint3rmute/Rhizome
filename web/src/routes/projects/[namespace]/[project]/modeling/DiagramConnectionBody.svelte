@@ -28,6 +28,7 @@
     color,
     interactive = false,
     focusFrame = false,
+    onLabelHover,
   }: {
     drawn: DrawnEdge;
     /** Colour of the line, the arrowheads and the name's frame. */
@@ -36,6 +37,8 @@
     interactive?: boolean;
     /** Frame the name while the keyboard is on the connection. */
     focusFrame?: boolean;
+    onLabelHover?:
+      ((item: DrawnEdge | null, event: MouseEvent) => void) | undefined;
   } = $props();
 
   let { edge, path, heads, tag, caption } = $derived(drawn);
@@ -70,10 +73,13 @@
 {/if}
 <g
   data-testid="diagram-connection-label"
-  class={[
-    "diagram-connection-label",
-    edge.selected && "diagram-label--highlighted",
-  ]}
+  class={[edge.selected && "diagram-label--highlighted"]}
+  onmouseenter={onLabelHover
+    ? (event) => onLabelHover?.(drawn, event)
+    : undefined}
+  onmouseleave={onLabelHover
+    ? (event) => onLabelHover?.(null, event)
+    : undefined}
 >
   <DiagramTag
     label={edge.label}

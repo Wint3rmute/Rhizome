@@ -579,40 +579,41 @@ impl Route {
         )
     }
 
-    /// The middle of the connection's name.
-    pub(crate) fn name(&self, ends: [End; 2]) -> Point {
+    /// The middle of the connection's name and the axis of the segment under it.
+    pub(crate) fn name(&self, ends: [End; 2]) -> (Point, Axis) {
         let (a, b) = (self.a, self.b);
         if self.arrive == self.leave {
-            return Point::from_axis(
+            let straight = self.is_straight();
+            let point = Point::from_axis(
                 self.leave,
-                self.middle(ends, self.is_straight()),
+                self.middle(ends, straight),
                 f64::midpoint(a.across(self.leave), b.across(self.leave)),
             );
+            let axis = match (self.leave, straight) {
+                (axis, true) => axis,
+                (Axis::Horizontal, false) => Axis::Vertical,
+                (Axis::Vertical, false) => Axis::Horizontal,
+            };
+            return (point, axis);
         }
         // One corner: on the longer of the two pieces.
         let corner = self.corner();
         let [end_a, end_b] = ends;
         let leaving = (corner.along(self.leave) - a.along(self.leave)).abs();
         let arriving = (b.along(self.arrive) - corner.along(self.arrive)).abs();
-        if leaving >= arriving {
-            let axis = self.leave;
-            let (from, to) = (a.along(axis), corner.along(axis));
-            let covered = covered_at(a, to, axis, end_a);
-            Point::from_axis(
-                axis,
-                visible_middle(from, to, covered, [None; 2]),
-                a.across(axis),
-            )
+        let (axis, endpoint, end) = if leaving >= arriving {
+            (self.leave, a, end_a)
         } else {
-            let axis = self.arrive;
-            let (from, to) = (corner.along(axis), b.along(axis));
-            let covered = covered_at(b, from, axis, end_b);
-            Point::from_axis(
-                axis,
-                visible_middle(from, to, [None; 2], covered),
-                b.across(axis),
-            )
-        }
+            (self.arrive, b, end_b)
+        };
+        let (from, to) = (endpoint.along(axis), corner.along(axis));
+        let covered = covered_at(endpoint, to, axis, end);
+        let point = Point::from_axis(
+            axis,
+            visible_middle(from, to, covered, [None; 2]),
+            endpoint.across(axis),
+        );
+        (point, axis)
     }
 
     /// The line as an SVG path.
@@ -868,7 +869,7 @@ mod tests {
 
     /// The route as a path, and the middle of the name.
     fn drawn(route: Route, ends: [End; 2]) -> (String, String) {
-        (route.path(ends), route.name(ends).to_string())
+        (route.path(ends), route.name(ends).0.to_string())
     }
 
     const ARROW: End = End {
@@ -944,6 +945,27 @@ mod tests {
     }
 
     #[test]
+    fn name_follows_the_segment_it_sits_on() {
+        use Axis::{Horizontal as H, Vertical as V};
+        let axis = |b, arrive| {
+            Route {
+                a: xy((0.0, 0.0)),
+                b: xy(b),
+                leave: H,
+                arrive,
+            }
+            .name([End::default(); 2])
+            .1
+        };
+        assert_eq!(axis((100.0, 0.0), H), H);
+        // Two corners: the middle segment crosses the direction of travel.
+        assert_eq!(axis((100.0, 40.0), H), V);
+        // One corner: the name sits on the longer segment.
+        assert_eq!(axis((100.0, 40.0), V), H);
+        assert_eq!(axis((40.0, 100.0), V), V);
+    }
+
+    #[test]
     fn one_port_decides_how_a_line_runs() {
         let target = at(200.0, 200.0);
         let right = port(SOURCE, ConnectionSide::Right);
@@ -1011,12 +1033,12 @@ mod tests {
             arrow: false,
         };
         // From the end of the tag at 60 to the arrowhead at 292.
-        assert_eq!(route.name([tag, ARROW]).to_string(), "176,30");
+        assert_eq!(route.name([tag, ARROW]).0.to_string(), "176,30");
         let too_wide = End {
             tag: Some((ConnectionSide::Left, 300.0)),
             arrow: false,
         };
-        assert_eq!(route.name([too_wide, ARROW]).to_string(), "150,30");
+        assert_eq!(route.name([too_wide, ARROW]).0.to_string(), "150,30");
     }
 
     /// The path from `a` to `b` and the middle of the name on it.

@@ -102,7 +102,7 @@
     onNodeContextMenu?:
       ((event: MouseEvent, index: number) => void) | undefined;
     onDiagnosticHover?: (
-      item: DiagramNode | DiagramEdge | null,
+      item: DiagramNode | DrawnEdge | null,
       event: MouseEvent,
     ) => void;
     onNodeHover?:
@@ -496,6 +496,9 @@
     {drawn}
     color={edgeColor(drawn.edge)}
     interactive={edgeInteractive}
+    onLabelHover={scene.findings?.edges.has(drawn.edge.connection)
+      ? onDiagnosticHover
+      : undefined}
     focusFrame={edgeLabel !== undefined}
   />
 {/snippet}
@@ -512,12 +515,6 @@
   <!-- svelte-ignore a11y_no_static_element_interactions -->
   <g
     data-testid="diagram-edge"
-    onmouseenter={findings
-      ? (event) => onDiagnosticHover?.(edge, event)
-      : undefined}
-    onmouseleave={findings
-      ? (event) => onDiagnosticHover?.(null, event)
-      : undefined}
     opacity={fade(edge.opacity)}
     stroke-width={edge.selected || edge.realizing ? EMPHASIS : HAIRLINE}
     style:pointer-events={frozen || fade(edge.opacity) !== undefined

@@ -2,8 +2,8 @@
 
 use crate::FontError;
 use crate::geometry::{
-    Anchor, End, IconSpot, LabelLayout, Point, Rect, Route, label_layout, line_path, pin_rect,
-    port_anchor, spread_anchor, tip,
+    Anchor, Axis, End, IconSpot, LabelLayout, Point, Rect, Route, label_layout, line_path,
+    pin_rect, port_anchor, spread_anchor, tip,
 };
 use crate::notes::NoteDrawing;
 use crate::scene::{Edge, LabelTween, Line, LineKind, Node, Note, Pins, Port, Role, Scene};
@@ -104,6 +104,9 @@ pub struct DrawnEdge<'a> {
     /// The middle of its name tag.
     #[cfg_attr(feature = "typescript", tsify(type = "ScenePoint"))]
     pub name: Point,
+    /// Whether the line runs vertically under the name tag.
+    #[serde(rename = "verticalAtLabel")]
+    pub vertical_at_label: bool,
     /// The name.
     pub tag: DrawnTag,
     /// The caption under the name.
@@ -358,12 +361,13 @@ fn draw_edge<'a>(edge: &'a Edge, targets: &HashMap<usize, Target<'_>>) -> Option
     }
     // Between pins the name is in the very middle, where the lines from and to
     // other connections meet it.
-    let name = route.name(edge.pins.map_or(ends, |_| [End::default(); 2]));
+    let (name, axis) = route.name(edge.pins.map_or(ends, |_| [End::default(); 2]));
     Some(DrawnEdge {
         edge,
         path: route.path(ends),
         heads,
         name,
+        vertical_at_label: axis == Axis::Vertical,
         tag: edge.tag(name),
         caption: edge.drawn_caption(name),
     })
