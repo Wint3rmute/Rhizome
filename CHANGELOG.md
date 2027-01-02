@@ -8,6 +8,7 @@
 
 ### Fix
 
+- **web**: show G and F shortcut hints on the Inventory diagram toolbar
 - **web**: open connection diagnostics only on label hover
 - **web**: keep warning marks steady and avoid false unused-port hints on wires
 - **web**: match diagram diagnostics to comment popups and hide source locations
