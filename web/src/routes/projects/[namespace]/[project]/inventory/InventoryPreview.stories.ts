@@ -71,6 +71,7 @@ const meta = {
     () => {
       goto.mockClear();
       inventoryPanes.forget();
+      localStorage.removeItem("DIAGRAM_DIAGNOSTIC_BADGES");
       return project.seed();
     },
   ],
@@ -103,7 +104,7 @@ async function open(canvasElement: HTMLElement) {
   return { page, user, diagram };
 }
 
-/** Zoom to fill and the grid only: the preview edits nothing. */
+/** Zoom to fill, grid, and diagnostics only: the preview edits nothing. */
 export const Toolbar: Story = {
   play: async ({ canvasElement }) => {
     const { user, diagram } = await open(canvasElement);
@@ -127,6 +128,18 @@ export const Toolbar: Story = {
       toolbar.getByRole("button", { name: "Grid", pressed: false }),
     );
     await waitFor(() => expect(grid()).toBeVisible());
+
+    const badges = () =>
+      diagram.queryAllByTestId("diagram-diagnostic-indicator");
+    await waitFor(() => expect(badges().length).toBeGreaterThan(0));
+    await user.click(
+      toolbar.getByRole("button", { name: "Diagnostics", pressed: true }),
+    );
+    await waitFor(() => expect(badges()).toHaveLength(0));
+    await user.click(
+      toolbar.getByRole("button", { name: "Diagnostics", pressed: false }),
+    );
+    await waitFor(() => expect(badges().length).toBeGreaterThan(0));
   },
 };
 

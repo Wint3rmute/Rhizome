@@ -46,6 +46,7 @@
   } from "../../../../../collab/projectLock.svelte";
   import { isLockRefusal } from "../../../../../vfs/vfsStore";
   import { getProjectModel } from "../../../../../ProjectModel.svelte";
+  import persisted from "../../../../../Persisted.svelte";
   import { projectStore } from "../../../../../ProjectState.svelte";
   import { PROJECT_MARKER } from "../../../../../vfs/compile";
   import { openProjectFs } from "../../../../../vfs/fs";
@@ -266,6 +267,7 @@
   // matching modeling.
   const cinematic = createCinematicOptions();
   let previewGridVisible = $state(true);
+  const badgesVisible = persisted("DIAGRAM_DIAGNOSTIC_BADGES", true);
   let previewViewer = $state<{ zoomToFill: () => void } | undefined>(undefined);
 
   // Systems come straight from the compiled payload (`raw.systems`), in model
@@ -1336,6 +1338,8 @@
               {projectId}
               diagramPath={`${selectedDefinition.label}.hcl`}
               gridVisible={previewGridVisible}
+              showDiagnostics
+              badgesVisible={badgesVisible.value}
               {cinematic}
               onSelectComponent={handleSelectNode}
               linkLabel={(node) => `${node.label}, open in inventory`}
@@ -1375,6 +1379,7 @@
             </DiagramViewer>
             <DiagramToolbar
               bind:gridVisible={previewGridVisible}
+              bind:badgesVisible={badgesVisible.value}
               onzoomtofill={() => previewViewer?.zoomToFill()}
             />
           {:else}

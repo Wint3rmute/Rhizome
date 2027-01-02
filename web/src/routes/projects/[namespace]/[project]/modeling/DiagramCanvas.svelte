@@ -102,10 +102,9 @@
     onNodeDblClick?: ((event: MouseEvent, index: number) => void) | undefined;
     onNodeContextMenu?:
       ((event: MouseEvent, index: number) => void) | undefined;
-    onDiagnosticHover?: (
-      item: DiagramNode | DrawnEdge | null,
-      event: MouseEvent,
-    ) => void;
+    onDiagnosticHover?:
+      | ((item: DiagramNode | DrawnEdge | null, event: MouseEvent) => void)
+      | undefined;
     onNodeHover?:
       ((index: number | null, event?: MouseEvent) => void) | undefined;
     onPortPointerDown?:
