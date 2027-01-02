@@ -161,6 +161,15 @@ let
   # Every task that compiles Rust lists these.
   linkInputs = ccInputs ++ moldInputs;
 
+  # Remove this binding and use pkgs.commitizen once nixos-unstable includes
+  # https://github.com/NixOS/nixpkgs/pull/610083 and flake.lock is updated.
+  commitizen = pkgs.commitizen.overrideAttrs (old: {
+    # Commitizen 4.19.4 requires deprecated < 2, but nixpkgs ships 3.x.
+    pythonRelaxDeps = (old.pythonRelaxDeps or [ ]) ++ [ "deprecated" ];
+    # pytest-regressions 2.11 looks for different snapshot filenames.
+    disabledTests = (old.disabledTests or [ ]) ++ [ "test_breaking_change_content_v1_beta" ];
+  });
+
   # Single source of truth for toolchain packages (see header).
   taskInputs = with pkgs; {
     bump = [ commitizen git coreutils bash ];
@@ -216,7 +225,7 @@ let
       text = ''
         headline="$1"
         shift
-        exec ${pkgs.commitizen}/bin/cz bump --annotated-tag-message "$headline" "$@"
+        exec ${commitizen}/bin/cz bump --annotated-tag-message "$headline" "$@"
       '';
     };
 
@@ -224,7 +233,7 @@ let
       name = "changelog";
       runtimeInputs = taskInputs.changelog;
       text = ''
-        exec ${pkgs.commitizen}/bin/cz changelog "$@"
+        exec ${commitizen}/bin/cz changelog "$@"
       '';
     };
 
@@ -290,7 +299,7 @@ let
         if [ -z "$(${pkgs.git}/bin/git rev-list "$base"..HEAD)" ]; then
           echo "No commits since $base, nothing to check."
         else
-          exec ${pkgs.commitizen}/bin/cz check --rev-range "$base"..HEAD
+          exec ${commitizen}/bin/cz check --rev-range "$base"..HEAD
         fi
       '';
     };
