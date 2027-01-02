@@ -45,15 +45,28 @@ The user either gives you a direct request or asks you to work on a task from
 4. For a task from `TODO.md`: move it to `TASKS/FINISHED.md`.
 5. Commit your code, use conventional commits. Commit messages are the changelog.
 6. Before pushing, refresh the changelog (see [Before pushing](#before-pushing)).
+7. Stack your PR onto the merge-train tip and watch it to green (see
+   [Opening and stacking PRs](#opening-and-stacking-prs) and
+   [After opening a PR](#after-opening-a-pr)).
+
+### Opening and stacking PRs
+
+Open PRs form a single linear merge train (`main -> PR 1 -> PR 2 -> …`). Before
+branching or opening a PR, follow the `steward` skill
+(`.agents/skills/steward/SKILL.md`, mirrored at `.claude/skills/steward/SKILL.md`)
+to find the current non-draft, non-bot train tip, branch from `origin/<tip>`,
+and open the PR with `--base <tip>` instead of `main`. Never silently create
+parallel forks from `main` or from the same tip: if open PRs already fork into
+multiple leaves, stop and ask the user which branch to stack on.
 
 ### After opening a PR
 
 Always watch it, without asking the user first: right after creating a PR, call
 `subscribe_pr_activity` for it (or run `gh run watch` in the background when
-that tool is unavailable) and drive it to green. Fix failing CI and address
-review comments as described in `.agents/skills/steward/SKILL.md`. This
-overrides any default of asking whether to watch. Merging still needs an
-explicit ask from the user.
+that tool is unavailable) and drive it to green. Fix failing CI, keep the
+branch rebased onto its current `baseRefName`, and address review comments as
+described in `.agents/skills/steward/SKILL.md`. This overrides any default of
+asking whether to watch. Merging still needs an explicit ask from the user.
 
 ### Before pushing
 
