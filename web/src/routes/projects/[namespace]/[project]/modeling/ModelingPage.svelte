@@ -411,6 +411,7 @@
   // either way, since it's also the hit-target for panning/marquee-select on
   // empty canvas (see the <rect> using this below).
   let gridVisible = $state(true);
+  const badgesVisible = persisted("DIAGRAM_DIAGNOSTIC_BADGES", true);
 
   // The left sidebar controls the shared switch and this view’s camera.
   let cinematic: CinematicOptions = createCinematicOptions();
@@ -5339,6 +5340,7 @@
 
         <DiagramCanvas
           scene={stage.settling ? stage.scene : editorScene}
+          badgesVisible={badgesVisible.value}
           markerId="arrow"
           extrusionDepth={cinematic.enabled ? cinematic.depth : 0}
           extrusionOpacity={cinematic.slabOpacity}
@@ -5482,6 +5484,7 @@
         bind:snapGridSize={snapGridSize.value}
         snapGridSizeOptions={SNAP_GRID_SIZE_OPTIONS}
         bind:gridVisible
+        bind:badgesVisible={badgesVisible.value}
         {autoLayoutRunning}
         onautolayout={readonly ? undefined : runAutoLayout}
         onzoomtofill={zoomToFillExplicit}

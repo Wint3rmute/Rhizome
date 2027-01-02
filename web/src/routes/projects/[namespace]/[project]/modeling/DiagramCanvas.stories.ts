@@ -30,6 +30,7 @@ const editorScene: DiagramScene = {
       id: "sys/a",
       index: 0,
       label: "Ingest",
+      hasWarnings: true,
       box: { x: 0, y: 0, width: 100, height: 60, textAlign: "center" },
       selected: false,
       dimmed: false,
@@ -122,6 +123,9 @@ export const EditorChrome: Story = {
       "[data-testid='diagram-diagnostic-indicator']",
     );
     await expect(indicators).toHaveLength(1);
+    await expect(
+      indicators[0]?.querySelector('[data-icon="triangle-exclamation-point"]'),
+    ).toBeVisible();
     await expect(
       indicators[0]?.closest("[data-node-id]")?.getAttribute("data-node-id"),
     ).toBe("sys/a");

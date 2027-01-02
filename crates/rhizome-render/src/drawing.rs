@@ -2,8 +2,8 @@
 
 use crate::FontError;
 use crate::geometry::{
-    Anchor, End, LabelLayout, Point, Rect, Route, label_layout, line_path, pin_rect, port_anchor,
-    spread_anchor, tip,
+    Anchor, End, IconSpot, LabelLayout, Point, Rect, Route, label_layout, line_path, pin_rect,
+    port_anchor, spread_anchor, tip,
 };
 use crate::notes::NoteDrawing;
 use crate::scene::{Edge, LabelTween, Line, LineKind, Node, Note, Pins, Port, Role, Scene};
@@ -44,6 +44,10 @@ pub struct DrawnNode<'a> {
     pub node: &'a Node,
     /// The icon and the label, from the top left of the box.
     pub label: LabelLayout,
+    /// The editor's warning icon, relative to the same origin as the label.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "typescript", tsify(optional))]
+    pub badge: Option<IconSpot>,
     /// The ports that show: those that a connection uses, and those that the
     /// view always shows.
     #[cfg_attr(feature = "typescript", tsify(type = "DrawnPort[]"))]
@@ -180,6 +184,15 @@ impl<'a> Drawing<'a> {
             .map(|(node, ports)| DrawnNode {
                 node,
                 label: place_label(node),
+                badge: node.has_warnings.then(|| {
+                    // Center the icon and its circular surround on the corner.
+                    let size = 12.0;
+                    IconSpot {
+                        x: node.frame.width - size / 2.0,
+                        y: -size / 2.0,
+                        size,
+                    }
+                }),
                 ports: ports_that_show(node, ports, &used),
             })
             .collect();
@@ -413,6 +426,25 @@ mod tests {
     /// The connections that are drawn.
     fn wires<'a>(drawing: &'a Drawing<'_>) -> Vec<&'a DrawnEdge<'a>> {
         drawing.edges.iter().flatten().collect()
+    }
+
+    #[test]
+    fn warning_badge_is_centered_on_the_top_right_corner() {
+        let mut scene = Scene::default();
+        let mut component = node(0, 100.0, &[]);
+        component.frame.text_align = TextAlign::TopLeft;
+        component.icon = Some("laptop".into());
+        component.has_warnings = true;
+        scene.nodes.push(component);
+        scene.nodes.push(node(1, 0.0, &[]));
+        let drawing = Drawing::of(&scene).unwrap();
+        let drawn = &drawing.nodes[0];
+        let badge = drawn.badge.unwrap();
+        let width = drawn.node.frame.width;
+        assert!((badge.x + badge.size / 2.0 - width).abs() < 1e-9);
+        assert!((badge.y + badge.size / 2.0).abs() < 1e-9);
+        assert!(badge.y + badge.size < drawn.label.icon.unwrap().y);
+        assert!(drawing.nodes[1].badge.is_none());
     }
 
     #[test]

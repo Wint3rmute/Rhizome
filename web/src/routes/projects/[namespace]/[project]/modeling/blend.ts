@@ -708,6 +708,16 @@ export function blendScenes(
           lerp(entry.fromOpacity, 1, t),
           blendPorts(entry.ports, box, t, raw),
         );
+        // A badge normally inherits the box's opacity. Give it its own
+        // fade only when a warning appears or clears on a shared box.
+        if (node.hasWarnings && !match.hasWarnings) {
+          blended.hasWarnings = out > 0;
+          blended.badgeOpacity = (node.badgeOpacity ?? 1) * out;
+        } else if (match.hasWarnings) {
+          blended.badgeOpacity = node.hasWarnings
+            ? lerp(node.badgeOpacity ?? 1, 1, t)
+            : arriving;
+        }
         if (entry.labelMove) blended.labelTween = { ...entry.labelMove, t };
         return blended;
       }

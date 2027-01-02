@@ -22,7 +22,7 @@ type Story = StoryObj<typeof meta>;
 // block in one view and an open container with a top-center title in the
 // other, and the GPS label moves from the middle to the top-left corner.
 const fc = { id: "drone/fc", label: "flight-controller", icon: "microchip" };
-const gps = { id: "drone/gps", label: "gps" };
+const gps = { id: "drone/gps", label: "gps", hasWarnings: true };
 
 const overview: NodeDraft[] = [
   { ...fc, box: { x: 40, y: 120, width: 200, height: 100 } },
@@ -40,6 +40,7 @@ const main: NodeDraft[] = [
   {
     id: "drone/fc/mcu",
     label: "mcu",
+    hasWarnings: true,
     parentIndex: 0,
     box: { x: 60, y: 180, width: 130, height: 90 },
   },
@@ -78,6 +79,13 @@ export const LabelsHalfwayThroughViewSwitch: Story = {
     await expect(Number(fc?.getAttribute("y"))).toBeCloseTo(41.194, 3);
     await expect(Number(gps?.getAttribute("x"))).toBeCloseTo(28.15, 3);
     await expect(Number(gps?.getAttribute("y"))).toBeCloseTo(31.194, 3);
+    // A badge stays on its own box, even while the
+    // label changes alignment. New badges inherit the box's opacity.
+    const badge = "[data-testid=diagram-diagnostic-indicator]";
+    await expect(labels.get("drone/gps")?.querySelector(badge)).toBeVisible();
+    await expect(
+      labels.get("drone/fc/mcu")?.querySelector(badge),
+    ).toBeVisible();
     // The children arriving with the container are half faded in.
     await expect(
       Number(labels.get("drone/fc/mcu")?.getAttribute("opacity")),
