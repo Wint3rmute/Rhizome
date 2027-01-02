@@ -521,6 +521,17 @@ just the path; project-wide diagnostics name no file and show nothing.
 - `DiagnosticJS` carries the location as `file` and `line` (both optional).
   The book embed's verdict panel shares the row but shows no location.
 
+## Diagram diagnostics
+
+In Modeling, a warning triangle marks components with warnings at the current
+warning level. Hover over a component, a connection line or its label to see
+the relevant warnings in a popup styled like a comment thread. Port warnings
+appear on the owning component and on connections using that port. An unused
+port warning (W010) stays on the component because a proxy port may still be
+wired internally. Diagnostic codes link to their reference pages. File and
+line links stay in the diagnostics panel. Press Escape or use the close button
+to dismiss the popup.
+
 ## Project scripts
 
 The Code page runs the open script (see [scripts.md](scripts.md)) with **Run**

@@ -757,7 +757,7 @@ export function blendScenes(
   );
   const notes = plan.notes.map(blendItem<DiagramNote>());
 
-  return { nodes, lines, edges, notes, overlays: [] };
+  return { nodes, lines, edges, notes, overlays: [], findings: to.findings };
 }
 
 // Nodes paint in array order and their bodies are opaque, so a container

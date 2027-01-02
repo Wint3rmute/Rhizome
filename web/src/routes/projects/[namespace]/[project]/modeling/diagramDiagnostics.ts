@@ -50,6 +50,9 @@ export function diagramDiagnostics(
       if (!port) continue;
       const owner = port.owner_component_index;
       append(nodes, owner, row);
+      // A proxy can be unused outside while wired inside. W010 belongs
+      // to the component, never to its working delegation connection.
+      if (row.code === "W010") continue;
       for (const id of byPort.get(key(owner, port.label)) ?? [])
         append(edges, id, row);
     } else {
