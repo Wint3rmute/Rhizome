@@ -319,18 +319,17 @@
       translucent={translucentNodeIds.has(node.index)}
     />
     {#if findings}
-      {const error = $derived(findings.some((row) => row.code.startsWith("E")))}
       {const size = $derived(
         Math.min(16, node.box.width / 4, node.box.height / 4),
       )}
       <Icon
-        icon={builtin(error ? "circle-x" : "triangle-exclamation-point")}
+        icon={builtin("triangle-exclamation-point")}
         data-testid="diagram-diagnostic-indicator"
         x={4}
         y={4}
         width={size}
         height={size}
-        class={error ? "text-error-ink" : "text-warning-ink"}
+        class="text-warning-ink"
         style="pointer-events: none"
       />
     {/if}

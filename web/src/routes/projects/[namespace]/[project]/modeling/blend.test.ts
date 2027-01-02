@@ -79,6 +79,20 @@ function note(
 const camera: Camera = { x: 0, y: 0, zoom: 1 };
 
 describe("blendScenes", () => {
+  it("keeps the target view's warning marks during a transition", () => {
+    const from = scene({ nodes: [node("a", 0, 0)] });
+    const to = scene({
+      nodes: [node("a", 200, 0)],
+      findings: {
+        nodes: new Map([[0, [{ code: "W003", message: "orphan" }]]]),
+        edges: new Map(),
+      },
+    });
+    expect(blendScenes(from, to, 0.5).findings?.nodes.get(0)?.[0]?.code).toBe(
+      "W003",
+    );
+  });
+
   it("moves and resizes a node that exists in both scenes", () => {
     const from = scene({ nodes: [node("a", 0, 0)] });
     const to = scene({
