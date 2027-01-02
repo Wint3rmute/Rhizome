@@ -6,6 +6,7 @@
 
 ### Fix
 
+- **web**: keep warning marks steady and avoid false unused-port hints on wires
 - **web**: match diagram diagnostics to comment popups and hide source locations
 - **server**: report rhizome_live_sockets as 0 before any client connects
 
