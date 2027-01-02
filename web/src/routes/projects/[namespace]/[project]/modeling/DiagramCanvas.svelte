@@ -341,7 +341,7 @@
           }}
           offset={BADGE_PADDING}
           rx={badge.size / 2 + BADGE_PADDING}
-          fill="var(--warning-solid)"
+          fill="light-dark(color-mix(in oklab, var(--warning-solid) 70%, var(--warning-tint)), var(--warning-solid))"
           stroke="none"
         />
         <Icon
