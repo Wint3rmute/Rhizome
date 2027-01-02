@@ -169,8 +169,19 @@ describe("matchShortcut", () => {
   });
 
   it("does not match a page's shortcut on another page", () => {
-    expect(idFor(key("g"), "inventory")).toBe(null);
-    expect(idFor(key("g"), "modeling")).toBe("modeling.toggle-grid");
+    expect(idFor(key("n"), "inventory")).toBe(null);
+    expect(idFor(key("n"), "modeling")).toBe("modeling.new-note");
+  });
+
+  it("matches grid and zoom-to-fill shortcuts in Inventory too", () => {
+    expect(idFor(key("g"), "inventory")).toBe("inventory.toggle-grid");
+    expect(idFor(key("f"), "inventory")).toBe("inventory.zoom-to-fill");
+    expect(idFor(key("g"), "inventory", { readonly: true })).toBe(
+      "inventory.toggle-grid",
+    );
+    expect(idFor(key("g"), "inventory", { typing: true })).toBe(null);
+    expect(idFor(key("g"), "inventory", { dialogOpen: true })).toBe(null);
+    expect(idFor(key("f"), "inventory", { dialogOpen: true })).toBe(null);
   });
 
   it("splits C and S on whether something is selected", () => {

@@ -12,13 +12,12 @@
   import {
     ariaKeyShortcuts,
     shortcutHint,
+    type ShortcutId,
   } from "../../../../../shortcuts/registry";
 
   // Hints and aria-keyshortcuts come from the shortcut registry, the same
   // entries the page's key handler matches on.
   const NOTE = "modeling.new-note";
-  const GRID = "modeling.toggle-grid";
-  const FILL = "modeling.zoom-to-fill";
   interface Props {
     /** Whether snapping is toggled on. Omit for the minimal toolbar (explore/inventory), which hides snap controls. */
     snapEnabled?: boolean;
@@ -30,6 +29,10 @@
     snapGridSizeOptions?: readonly number[];
     /** Whether the background grid is drawn. */
     gridVisible: boolean;
+    /** Registry shortcut shown on the Grid toggle (defaults to Modeling). */
+    gridShortcut?: ShortcutId;
+    /** Registry shortcut shown on the Zoom to fill button (defaults to Modeling). */
+    zoomToFillShortcut?: ShortcutId;
     /** Whether an auto-layout pass is currently running (disables/pulses the button). */
     autoLayoutRunning?: boolean;
     /** Omit to hide the Auto Layout button (minimal toolbar). */
@@ -50,6 +53,8 @@
     snapGridSize = $bindable(undefined),
     snapGridSizeOptions,
     gridVisible = $bindable(true),
+    gridShortcut = "modeling.toggle-grid",
+    zoomToFillShortcut = "modeling.zoom-to-fill",
     autoLayoutRunning = false,
     onautolayout,
     onzoomtofill,
@@ -67,13 +72,25 @@
       snapGridSize !== undefined &&
       snapGridSizeOptions !== undefined,
   );
+  // Only the full toolbar needs the 840px/720px tightening; the compact
+  // toolbar (Grid, optional Diagnostics, and Zoom to fill) fits with its shortcut hints even
+  // when both sidebars narrow the preview pane below 720px.
+  let isMinimal = $derived(
+    !showSnap &&
+      !onaddcomponent &&
+      !onaddannotation &&
+      !onautolayout &&
+      threadsVisible === undefined,
+  );
 </script>
 
 <Toolbar
   label="Diagram tools"
   data-testid="diagram-toolbar"
   data-tour={TOUR_TARGETS.diagramToolbar}
-  class="absolute top-2 left-1/2 w-max max-w-[calc(100%-1rem)] whitespace-nowrap flex-wrap justify-center h-auto [&>*]:h-[38px] @max-[840px]:[&_.btn]:px-1.5 @max-[720px]:[&_kbd]:hidden -translate-x-1/2 z-10"
+  class="absolute top-2 left-1/2 w-max max-w-[calc(100%-1rem)] whitespace-nowrap flex-wrap justify-center h-auto [&>*]:h-[38px] {isMinimal
+    ? '@max-[260px]:[&_kbd]:hidden'
+    : '@max-[840px]:[&_.btn]:px-1.5 @max-[720px]:[&_kbd]:hidden'} -translate-x-1/2 z-10"
 >
   {#if showSnap}
     <div class="join">
@@ -132,7 +149,7 @@
     label="Grid"
     pressed={gridVisible}
     title="Toggle background grid visibility - nice for screenshots"
-    shortcut={GRID}
+    shortcut={gridShortcut}
     ontoggle={() => (gridVisible = !gridVisible)}
   />
   {#if badgesVisible !== undefined}
@@ -155,11 +172,11 @@
     onclick={onzoomtofill}
     class="btn btn-ghost btn-sm"
     title="Zoom and pan to fit the whole diagram - useful for screenshots ({shortcutHint(
-      FILL,
+      zoomToFillShortcut,
     )})"
-    aria-keyshortcuts={ariaKeyShortcuts(FILL)}
+    aria-keyshortcuts={ariaKeyShortcuts(zoomToFillShortcut)}
   >
     Zoom to fill
-    <Kbd shortcut={FILL} />
+    <Kbd shortcut={zoomToFillShortcut} />
   </button>
 </Toolbar>

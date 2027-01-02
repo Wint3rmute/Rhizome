@@ -106,6 +106,7 @@ async function open(canvasElement: HTMLElement) {
 
 /** Zoom to fill, grid, and diagnostics only: the preview edits nothing. */
 export const Toolbar: Story = {
+  parameters: viewport(1280, 900),
   play: async ({ canvasElement }) => {
     const { user, diagram } = await open(canvasElement);
     const toolbar = within(await diagram.findByTestId("diagram-toolbar"));
@@ -117,6 +118,11 @@ export const Toolbar: Story = {
     await expect(
       toolbar.queryByRole("button", { name: "Auto layout" }),
     ).toBeNull();
+
+    // Even with both sidebars open at 1280px (diagram pane < 720px wide),
+    // the minimal toolbar keeps its shortcut hints visible.
+    await expect(toolbar.getByText("G")).toBeVisible();
+    await expect(toolbar.getByText("F")).toBeVisible();
 
     const grid = () => diagram.queryByTestId("diagram-grid");
     await waitFor(() => expect(grid()).toBeVisible());
@@ -140,6 +146,22 @@ export const Toolbar: Story = {
       toolbar.getByRole("button", { name: "Diagnostics", pressed: false }),
     );
     await waitFor(() => expect(badges().length).toBeGreaterThan(0));
+
+    // Pressing G toggles the grid just like on Modeling.
+    await user.keyboard("g");
+    await waitFor(() => expect(grid()?.checkVisibility() ?? false).toBe(false));
+    await user.keyboard("g");
+    await waitFor(() => expect(grid()).toBeVisible());
+
+    // Pressing F invokes zoom-to-fill without error.
+    await user.keyboard("f");
+    await expect(
+      toolbar.getByRole("button", { name: "Zoom to fill" }),
+    ).toHaveAttribute("aria-keyshortcuts", "f");
+    await expect(toolbar.getByRole("button", { name: "Grid" })).toHaveAttribute(
+      "aria-keyshortcuts",
+      "g",
+    );
   },
 };
 
