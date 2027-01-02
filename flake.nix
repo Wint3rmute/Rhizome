@@ -7,26 +7,11 @@
     let
       systems = [ "x86_64-linux" "aarch64-linux" "aarch64-darwin" ];
       forAllSystems = f: nixpkgs.lib.genAttrs systems (system: f system);
-      pkgsFor = system:
-        nixpkgs.legacyPackages.${system}.extend (final: prev: {
-          commitizen = prev.commitizen.overrideAttrs (old: {
-            # Commitizen 4.19.4 declares deprecated<2, while nixpkgs provides
-            # 3.x. Relax only this constraint; keep checking all other runtime
-            # dependencies. Verify cz itself when updating either package.
-            pythonRelaxDeps = (old.pythonRelaxDeps or [ ]) ++ [ "deprecated" ];
-            # pytest-regressions 2.11 expects different fixture names for
-            # these parameterized tests than Commitizen checks in. Skip only
-            # them; the rest of the test suite still runs.
-            disabledTests = (old.disabledTests or [ ]) ++ [
-              "test_breaking_change_content_v1_beta"
-            ];
-          });
-        });
     in
     {
       packages = forAllSystems (system:
         let
-          pkgs = pkgsFor system;
+          pkgs = nixpkgs.legacyPackages.${system};
           craneLib = crane.mkLib pkgs;
           rustSrc = pkgs.callPackage ./nix/rust-src.nix { inherit craneLib; };
 
@@ -88,7 +73,7 @@
 
       checks = forAllSystems (system:
         let
-          pkgs = pkgsFor system;
+          pkgs = nixpkgs.legacyPackages.${system};
           craneLib = crane.mkLib pkgs;
           rustSrc = pkgs.callPackage ./nix/rust-src.nix { inherit craneLib; };
         in
@@ -96,7 +81,7 @@
 
       devShells = forAllSystems (system:
         let
-          pkgs = pkgsFor system;
+          pkgs = nixpkgs.legacyPackages.${system};
           vrtFontsConf = pkgs.callPackage ./nix/vrt-fonts.nix { };
           tasks = import ./nix/tasks.nix { inherit pkgs; };
         in
