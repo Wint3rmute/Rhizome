@@ -10,6 +10,7 @@
   import { componentKeyAt } from "../../../../../modelKeys";
   import { view_scene } from "../../../../../rhizome_wasm_wrapper";
   import { ComponentDocs, type HoverDoc } from "./componentDocs.svelte";
+  import { diagramDiagnostics } from "./diagramDiagnostics";
   import { findComponentDiagram, linkedComponentIndexes } from "./navigation";
   import { oneView, readView, VIEW_LAYOUT_DIR } from "./persistence";
   import {
@@ -37,6 +38,8 @@
     whenMissing,
     children,
     gridVisible = false,
+    showDiagnostics = false,
+    badgesVisible = false,
     cinematic = DEFAULT_CINEMATIC,
   }: {
     projectId?: string | null;
@@ -65,6 +68,10 @@
     children?: Snippet<[DiagramView]> | undefined;
     /** Whether the background grid is drawn. Inventory binds this to their minimal toolbar. */
     gridVisible?: boolean;
+    /** Whether diagnostic findings are computed and shown on hover. */
+    showDiagnostics?: boolean;
+    /** Whether diagnostic warning badges show on component corners. */
+    badgesVisible?: boolean;
     /** Cinematic tilt, forwarded to the scene view. Defaults off so
      * inventory, embed and book previews keep their flat picture; explore
      * opts in and wires it to the re-used Viewer panel. */
@@ -199,10 +206,22 @@
     onOpenDiagram !== undefined || onSelectComponent !== undefined,
   );
 
+  let findings = $derived(
+    showDiagnostics
+      ? diagramDiagnostics(
+          projectModel.diagnostics,
+          components,
+          projectModel.model?.ports() ?? [],
+          projectModel.model?.connections() ?? [],
+        )
+      : undefined,
+  );
+
   let desiredScene = $derived(
     buildReadOnlyScene(
       view_scene(projectModel.model, view),
       (node) => onOpenDiagram !== undefined && !linked.has(node.index),
+      findings,
     ),
   );
 
@@ -232,6 +251,7 @@
       onNodeClick={clickable ? onnodeclick : undefined}
       {docOf}
       {gridVisible}
+      {badgesVisible}
       {cinematic}
     />
   {/if}

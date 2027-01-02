@@ -523,9 +523,9 @@ just the path; project-wide diagnostics name no file and show nothing.
 
 ## Diagram diagnostics
 
-In Modeling, a circular warning badge is centered on the upper right corner
-of each component with warnings at the current warning level. Badges move
-and fade with their components. The **Diagnostics** toolbar toggle
+In Modeling and Inventory, a circular warning badge is centered on the upper
+right corner of each component with warnings at the current warning level.
+Badges move and fade with their components. The **Diagnostics** toolbar toggle
 shows or hides all badges and remembers the choice across views, projects
 and reloads in this browser.
 

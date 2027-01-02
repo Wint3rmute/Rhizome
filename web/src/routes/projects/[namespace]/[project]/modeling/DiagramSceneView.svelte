@@ -29,6 +29,7 @@
     sceneBounds,
   } from "./blend";
   import DiagramCanvas from "./DiagramCanvas.svelte";
+  import DiagnosticHover from "./DiagnosticHover.svelte";
   import {
     cinematicCoverRect,
     DEFAULT_CINEMATIC,
@@ -49,6 +50,7 @@
     onEdgeClick,
     edgeLabel,
     gridVisible = false,
+    badgesVisible = false,
     cinematic = DEFAULT_CINEMATIC,
     overlay,
     camera,
@@ -82,6 +84,9 @@
      * read-only hosts (book example) keep their plain backdrop; explore and
      * inventory opt in and wire it to the minimal toolbar. */
     gridVisible?: boolean;
+    /** Whether diagnostic warning badges are drawn on component corners.
+     * Defaults off so existing read-only hosts keep their clean picture. */
+    badgesVisible?: boolean;
     /** Cinematic tilt (Viewer panel). Defaults off so existing read-only
      * hosts keep their flat picture; explore opts in and wires it to the
      * re-used panel. Applied exactly like the modeling canvas: the tilt
@@ -127,6 +132,7 @@
     docOf?: ((index: number) => HoverDoc | null) | undefined;
   } = $props();
 
+  let diagnosticHover = $state<ReturnType<typeof DiagnosticHover>>();
   let hovered = $state<{
     index: number;
     client: { x: number; y: number };
@@ -151,7 +157,7 @@
   function nodeHover(index: number | null, event?: MouseEvent): void {
     onNodeHover?.(index, event);
     hovered =
-      index === null || !event
+      index === null || !event || scene.findings?.nodes.has(index)
         ? null
         : {
             index,
@@ -367,11 +373,15 @@
     {/if}
     <DiagramCanvas
       scene={stage.shown ? stage.scene : scene}
+      {badgesVisible}
       {linkNodes}
       {linkLabel}
       frozen={stage.settling}
       {onNodeClick}
       onNodeHover={onNodeHover || docOf ? nodeHover : undefined}
+      onDiagnosticHover={scene.findings
+        ? (item, event) => diagnosticHover?.hover(item, event)
+        : undefined}
       {onEdgeClick}
       {edgeLabel}
       extrusionDepth={cinematic.enabled ? cinematic.depth : 0}
@@ -380,6 +390,15 @@
     />
     {@render overlay?.(stage.shown ? stage.scene : scene, stage.overlay)}
   </svg>
+  {#if scene.findings}
+    <DiagnosticHover
+      bind:this={diagnosticHover}
+      scene={stage.shown ? stage.scene : scene}
+      disabled={stage.settling}
+      width={viewportWidth}
+      height={viewportHeight}
+    />
+  {/if}
   {#if docOf}
     <DocHoverCard
       doc={hovered ? docOf(hovered.index) : null}

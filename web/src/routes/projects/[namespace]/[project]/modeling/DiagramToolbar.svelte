@@ -40,7 +40,7 @@
     /** Whether thread pins show. Omit to hide the
      * toggle (folder mode has no threads). */
     threadsVisible?: boolean | undefined;
-    /** Modeling only. Hovering still works with the badges hidden. */
+    /** Whether diagnostic badges show. Omit to hide the toggle. Hovering still works with the badges hidden. */
     badgesVisible?: boolean | undefined;
   }
 

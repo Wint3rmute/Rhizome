@@ -83,10 +83,13 @@ export function buildReadOnlyScene(
   shown: Scene,
   /** Nodes to dim, where a click on one opens its own view: those without. */
   dimmed: (node: SceneNode) => boolean = () => false,
+  findings?: DiagramScene["findings"],
 ): DiagramScene {
   return {
+    findings,
     nodes: shown.nodes.map((node) => ({
       ...node,
+      ...(findings ? { hasWarnings: findings.nodes.has(node.index) } : {}),
       selected: false,
       dimmed: dimmed(node),
       reparentTarget: false,
