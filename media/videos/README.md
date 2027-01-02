@@ -73,4 +73,4 @@ Then run `just video-frames-accept` and `just video-renders`, and commit the
 screenshots and the video.
 
 Agents directing new videos: see the `video-director` skill in
-`.claude/skills/video-director/SKILL.md`.
+`.agents/skills/video-director/SKILL.md`.
