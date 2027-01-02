@@ -26,6 +26,8 @@ export interface DiagramPort extends ScenePort {
 /** Callbacks speak a node's `index`; `{#each}` keys must use its `id`. */
 export interface DiagramNode extends SceneNode {
   ports: DiagramPort[];
+  /** A warning can appear or clear while its box stays on screen. */
+  badgeOpacity?: number | undefined;
   selected: boolean;
   /** A Flow step points the reader here: a bold tinted frame, stronger
    * than a selection, drawn by the canvas around the part. */
@@ -129,6 +131,7 @@ export function buildEditorScene(
     findings: state.findings,
     nodes: shown.nodes.map((node) => ({
       ...node,
+      hasWarnings: state.findings?.nodes.has(node.index) ?? false,
       ports:
         connectHandles === "all"
           ? node.ports.map((port) => ({ ...port, visible: true }))

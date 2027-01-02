@@ -5,6 +5,8 @@
   // (bindable where the toolbar itself can change it) and every action is
   // a callback prop, so it can be rendered standalone (e.g. in a Storybook
   // story) without any of ModelingPage.svelte's canvas/persistence machinery.
+  import Icon from "../../../../../components/Icon.svelte";
+  import { builtin } from "../../../../../iconHelper";
   import Kbd from "../../../../../components/Kbd.svelte";
   import ToolbarToggle from "../../../../../components/ToolbarToggle.svelte";
   import Toolbar from "../../../../../components/Toolbar.svelte";
@@ -40,6 +42,8 @@
     /** Whether thread pins show. Omit to hide the
      * toggle (folder mode has no threads). */
     threadsVisible?: boolean | undefined;
+    /** Modeling only. Hovering still works with the badges hidden. */
+    badgesVisible?: boolean | undefined;
   }
 
   let {
@@ -54,6 +58,7 @@
     onaddcomponent,
     onaddannotation,
     threadsVisible = $bindable(undefined),
+    badgesVisible = $bindable(undefined),
   }: Props = $props();
 
   // Snap controls show only when the caller opts into snapping by passing
@@ -132,6 +137,19 @@
     shortcut={GRID}
     ontoggle={() => (gridVisible = !gridVisible)}
   />
+  {#if badgesVisible !== undefined}
+    <ToolbarToggle
+      label="Diagnostic badges"
+      title="Show warning badges on components in all diagrams"
+      pressed={badgesVisible}
+      iconOnly
+      ontoggle={() => (badgesVisible = !badgesVisible)}
+    >
+      {#snippet icon()}
+        <Icon icon={builtin("triangle-exclamation-point")} class="size-4" />
+      {/snippet}
+    </ToolbarToggle>
+  {/if}
   {#if threadsVisible !== undefined}
     <ToolbarToggle
       label="Threads"

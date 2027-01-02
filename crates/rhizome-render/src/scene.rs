@@ -77,6 +77,10 @@ pub struct Node {
     #[serde(skip_serializing_if = "Option::is_none")]
     #[cfg_attr(feature = "typescript", tsify(optional, type = "SceneLabelTween"))]
     pub label_tween: Option<LabelTween>,
+    /// Whether the editor shows a warning badge on this box.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    #[cfg_attr(feature = "typescript", tsify(optional))]
+    pub has_warnings: bool,
     /// Its own ports, then those of the connections that end here because the
     /// component they belong to is not in the view.
     pub ports: Vec<Port>,

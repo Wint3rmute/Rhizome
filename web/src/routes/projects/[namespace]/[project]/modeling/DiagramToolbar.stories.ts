@@ -24,6 +24,7 @@ export default meta;
 type Story = StoryObj<typeof meta>;
 
 const fullArgs = {
+  badgesVisible: true,
   snapEnabled: false,
   snapActive: false,
   snapGridSize: SNAP_GRID_SIZE_OPTIONS[0],
@@ -46,6 +47,9 @@ export const Default: Story = {
     const toolbar = canvas.getByTestId("diagram-toolbar");
     await expect(toolbar).toBeInTheDocument();
     const scope = within(toolbar);
+    await expect(
+      scope.getByRole("button", { name: "Diagnostic badges" }),
+    ).toHaveAttribute("aria-pressed", "true");
     await expect(scope.queryByText("S")).not.toBeInTheDocument();
     await expect(scope.queryByText("C")).not.toBeInTheDocument();
     await expect(scope.getByText("N")).toBeInTheDocument();

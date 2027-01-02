@@ -62,9 +62,9 @@ function draw({ nodes, lines = [], edges }: DiagramScene): Drawing {
   // Notes have a drawing of their own (`noteDrawing`).
   const places = draw_scene({ nodes, lines, edges, notes: [] });
   return {
-    nodes: join(nodes, places.nodes, (node, { label, ports }) => ({
+    nodes: join(nodes, places.nodes, (node, { ports, ...layout }) => ({
       node,
-      label,
+      ...layout,
       ports: ports.flatMap(({ index, edges: users, ...place }) => {
         const port = node.ports[index];
         const using = users.flatMap((user) => edges[user] ?? []);

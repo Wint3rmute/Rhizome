@@ -36,7 +36,11 @@
     type ResizeHandle,
   } from "./geometry";
   import Icon from "../../../../../components/Icon.svelte";
-  import { builtin, resolveModelIcon } from "../../../../../iconHelper";
+  import {
+    builtin,
+    ICON_STROKE_EMPHASIS,
+    resolveModelIcon,
+  } from "../../../../../iconHelper";
   import type { DiagramEdge, DiagramNode, DiagramScene } from "./scene";
   import { colorToSvgStroke, TONE_COLORS } from "./visuals";
 
@@ -56,6 +60,7 @@
     onNodeContextMenu,
     onNodeHover,
     onDiagnosticHover,
+    badgesVisible = true,
     onPortPointerDown,
     onPortDragStart,
     onResizePointerDown,
@@ -77,6 +82,7 @@
     extrusionSpinDeg = 0,
   }: {
     scene: DiagramScene;
+    badgesVisible?: boolean;
     /** Id of the arrow marker, so two canvases on one page do not share it. */
     markerId?: string | undefined;
     /** Wrap each node in `<a>`, preserving the read-only DOM contract (`a > g > g`). */
@@ -254,7 +260,7 @@
   </marker>
 </defs>
 
-{#snippet nodeGraphic({ node, label }: DrawnNode)}
+{#snippet nodeGraphic({ node, label, badge }: DrawnNode)}
   {const findings = $derived(scene.findings?.nodes.get(node.index))}
   {const showResize = $derived(
     node.handles === "resize" || node.handles === "both",
@@ -318,20 +324,35 @@
       selected={node.selected}
       translucent={translucentNodeIds.has(node.index)}
     />
-    {#if findings}
-      {const size = $derived(
-        Math.min(16, node.box.width / 4, node.box.height / 4),
-      )}
-      <Icon
-        icon={builtin("triangle-exclamation-point")}
+    {#if badgesVisible && badge}
+      <g
         data-testid="diagram-diagnostic-indicator"
-        x={4}
-        y={4}
-        width={size}
-        height={size}
-        class="text-warning-ink"
-        style="pointer-events: none"
-      />
+        pointer-events="none"
+        aria-hidden="true"
+        opacity={fade(node.badgeOpacity)}
+      >
+        <Outline
+          box={{
+            x: badge.x,
+            y: badge.y,
+            width: badge.size,
+            height: badge.size,
+          }}
+          offset={2}
+          rx={badge.size / 2 + 2}
+          fill="var(--warning-solid)"
+          stroke="var(--bg)"
+        />
+        <Icon
+          icon={builtin("triangle-exclamation-point")}
+          x={badge.x}
+          y={badge.y}
+          width={badge.size}
+          height={badge.size}
+          strokeWidth={ICON_STROKE_EMPHASIS}
+          style="color: var(--on-status)"
+        />
+      </g>
     {/if}
     {#if node.spotlight}
       <!-- A Flow step's highlight: a bold accent frame clear of the part,

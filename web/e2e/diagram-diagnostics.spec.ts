@@ -43,9 +43,28 @@ test("a component and its connection both explain a port warning", async ({
   const node = (name: string) =>
     canvas.locator(`[data-testid="diagram-node"][data-node-id="home/${name}"]`);
   const card = page.getByTestId("diagram-diagnostics");
+  const badges = canvas.getByTestId("diagram-diagnostic-indicator");
+  const toggle = page
+    .getByTestId("diagram-toolbar")
+    .getByRole("button", { name: "Diagnostic badges" });
+  await expect(toggle).toHaveAttribute("aria-pressed", "true");
+  await expect(badges).toHaveCount(3);
+  const badge = node("left").getByTestId("diagram-diagnostic-indicator");
   await expect(
-    node("left").getByTestId("diagram-diagnostic-indicator"),
+    badge.locator('[data-icon="triangle-exclamation-point"]'),
   ).toBeVisible();
+  await expect(badge).toHaveText("");
+  const box = await node("left").getByTestId("diagram-node-box").boundingBox();
+  const mark = await badge.locator("rect").boundingBox();
+  if (!box || !mark) throw new Error("Missing component or badge");
+  expect(mark.width).toBeCloseTo(mark.height, 1);
+  expect(mark.x + mark.width / 2).toBeCloseTo(box.x + box.width, 1);
+  expect(mark.y + mark.height / 2).toBeCloseTo(box.y, 1);
+  await toggle.click();
+  await expect(badges).toHaveCount(0);
+  await page.reload();
+  await expect(toggle).toHaveAttribute("aria-pressed", "false");
+  await expect(badges).toHaveCount(0);
   await node("left").hover();
   await expect(card).toContainText("W014");
   await expect(card.locator(".popup-header")).toHaveText("left");
@@ -54,6 +73,8 @@ test("a component and its connection both explain a port warning", async ({
   await page.keyboard.press("Escape");
   await expect(card).toBeHidden();
 
+  await toggle.click();
+  await expect(badges).toHaveCount(3);
   await node("spare").hover();
   await expect(card).toContainText("W003");
   await expect(card).toContainText("W010");

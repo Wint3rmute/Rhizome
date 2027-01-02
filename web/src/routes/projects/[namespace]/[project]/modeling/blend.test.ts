@@ -79,17 +79,41 @@ function note(
 const camera: Camera = { x: 0, y: 0, zoom: 1 };
 
 describe("blendScenes", () => {
-  it("keeps the target view's warning marks during a transition", () => {
-    const from = scene({ nodes: [node("a", 0, 0)] });
-    const to = scene({
-      nodes: [node("a", 200, 0)],
-      findings: {
-        nodes: new Map([[0, [{ code: "W003", message: "orphan" }]]]),
-        edges: new Map(),
-      },
+  it("keeps warning badges with moving, departing and arriving boxes", () => {
+    const from = scene({
+      nodes: [
+        node("shared", 0, 0, { hasWarnings: true }),
+        node("old", 0, 80, { index: 1, hasWarnings: true }),
+      ],
     });
-    expect(blendScenes(from, to, 0.5).findings?.nodes.get(0)?.[0]?.code).toBe(
-      "W003",
+    const to = scene({
+      nodes: [
+        node("shared", 200, 0, { hasWarnings: true }),
+        node("new", 200, 80, { index: 1 }),
+      ],
+    });
+    const at = (t: number, id: string) =>
+      blendScenes(from, to, t).nodes.find((n) => n.id === id);
+    expect(at(0.5, "shared")?.hasWarnings).toBe(true);
+    expect(at(0.5, "shared")?.box.x).toBe(100);
+    expect(at(0.2, "old")).toMatchObject({ hasWarnings: true, opacity: 0.5 });
+    expect(at(0.8, "new")?.hasWarnings).toBeFalsy();
+    expect(at(0.8, "new")?.opacity).toBeCloseTo(0.5);
+  });
+
+  it("fades a warning badge and continues from an interrupted frame", () => {
+    const clear = scene({ nodes: [node("a", 0, 0)] });
+    const warned = scene({ nodes: [node("a", 0, 0, { hasWarnings: true })] });
+    const fading = blendScenes(warned, clear, 0.2);
+    expect(fading.nodes[0]).toMatchObject({
+      hasWarnings: true,
+      badgeOpacity: 0.5,
+    });
+    expect(blendScenes(clear, warned, 0.8).nodes[0]?.badgeOpacity).toBeCloseTo(
+      0.5,
+    );
+    expect(blendScenes(fading, warned, 0.5).nodes[0]?.badgeOpacity).toBeCloseTo(
+      0.75,
     );
   });
 
