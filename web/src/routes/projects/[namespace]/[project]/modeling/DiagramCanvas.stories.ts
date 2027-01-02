@@ -123,6 +123,9 @@ export const EditorChrome: Story = {
       "[data-testid='diagram-diagnostic-indicator']",
     );
     await expect(indicators).toHaveLength(1);
+    const badge = indicators[0]?.querySelector("rect");
+    await expect(badge).toHaveAttribute("width", "20");
+    await expect(badge).toHaveAttribute("stroke", "none");
     await expect(
       indicators[0]?.querySelector('[data-icon="triangle-exclamation-point"]'),
     ).toBeVisible();

@@ -47,6 +47,7 @@
   // Same hit-area sizes the modeling page used before this canvas existed.
   const CORNER_HANDLE_SIZE = 10;
   const EDGE_HANDLE_THICKNESS = 6;
+  const BADGE_PADDING = 4;
 
   let {
     scene,
@@ -338,10 +339,10 @@
             width: badge.size,
             height: badge.size,
           }}
-          offset={2}
-          rx={badge.size / 2 + 2}
+          offset={BADGE_PADDING}
+          rx={badge.size / 2 + BADGE_PADDING}
           fill="var(--warning-solid)"
-          stroke="var(--bg)"
+          stroke="none"
         />
         <Icon
           icon={builtin("triangle-exclamation-point")}
