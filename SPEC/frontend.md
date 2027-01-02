@@ -525,15 +525,18 @@ just the path; project-wide diagnostics name no file and show nothing.
 
 In Modeling, a circular warning badge is centered on the upper right corner
 of each component with warnings at the current warning level. Badges move
-and fade with their components. The **Diagnostic badges** toolbar toggle
+and fade with their components. The **Diagnostics** toolbar toggle
 shows or hides all badges and remembers the choice across views, projects
 and reloads in this browser.
 
-Even with badges hidden, hovering over a component, a connection line or its
-label shows the relevant warnings in a comment-style popup. Port warnings
-appear on the owning component and on connections using that port. An unused
-port warning (W010) stays on the component because a proxy port may still be
-wired internally. Diagnostic codes link to their reference pages. File and
+Even with badges hidden, hovering over a component or a connection label
+shows the relevant warnings in a comment-style popup. Only the label
+triggers a connection popup. It opens beside the label on a vertical
+segment and above or below the label on a horizontal segment.
+
+Port warnings appear on the owning component and on connections using that
+port. An unused port warning (W010) stays on the component because a proxy
+port may still be wired internally. Diagnostic codes link to their reference pages. File and
 line links stay in the diagnostics panel. Press Escape or use the close button
 to dismiss the popup.
 

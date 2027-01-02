@@ -48,8 +48,9 @@ export const Default: Story = {
     await expect(toolbar).toBeInTheDocument();
     const scope = within(toolbar);
     await expect(
-      scope.getByRole("button", { name: "Diagnostic badges" }),
+      scope.getByRole("button", { name: "Diagnostics" }),
     ).toHaveAttribute("aria-pressed", "true");
+    await expect(scope.getByText("Diagnostics")).toBeVisible();
     await expect(scope.queryByText("S")).not.toBeInTheDocument();
     await expect(scope.queryByText("C")).not.toBeInTheDocument();
     await expect(scope.getByText("N")).toBeInTheDocument();
@@ -89,6 +90,7 @@ export const Minimal: Story = {
     const scope = within(toolbar);
     await expect(scope.getByText("G")).toBeInTheDocument();
     await expect(scope.getByText("F")).toBeInTheDocument();
+    await expect(scope.queryByText("Diagnostics")).not.toBeInTheDocument();
     await expect(scope.queryByText("S")).not.toBeInTheDocument();
     await expect(scope.queryByText("C")).not.toBeInTheDocument();
     await expect(scope.queryByText("N")).not.toBeInTheDocument();
