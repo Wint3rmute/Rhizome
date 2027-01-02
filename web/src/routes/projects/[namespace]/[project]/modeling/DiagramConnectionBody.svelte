@@ -70,7 +70,10 @@
 {/if}
 <g
   data-testid="diagram-connection-label"
-  class={[edge.selected && "diagram-label--highlighted"]}
+  class={[
+    "diagram-connection-label",
+    edge.selected && "diagram-label--highlighted",
+  ]}
 >
   <DiagramTag
     label={edge.label}

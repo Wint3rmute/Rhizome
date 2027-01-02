@@ -1,14 +1,13 @@
 <script lang="ts">
   import { onDestroy } from "svelte";
-  import type { ResolvedPathname } from "$app/types";
-  import { HOVER_REST_MS } from "../../../../../components/hoverRest";
-  import DiagnosticRow from "../../../../../components/DiagnosticRow.svelte";
-  import PanelHeader from "../../../../../components/PanelHeader.svelte";
+  import { builtin } from "../../../../../iconHelper";
   import {
-    codeLocationQuery,
-    diagnosticLocation,
-  } from "../../../../../components/diagnosticLocation";
-  import type { Finding } from "./diagramDiagnostics";
+    HOVER_REST_MS,
+    screenZoom,
+  } from "../../../../../components/hoverRest";
+  import DiagnosticRow from "../../../../../components/DiagnosticRow.svelte";
+  import Icon from "../../../../../components/Icon.svelte";
+  import { HAIRLINE } from "./primitives/stroke";
   import type { DiagramNode, DiagramEdge, DiagramScene } from "./scene";
 
   let {
@@ -16,13 +15,11 @@
     disabled,
     width,
     height,
-    codeHref,
   }: {
     scene: DiagramScene;
     disabled: boolean;
     width: number;
     height: number;
-    codeHref: ResolvedPathname;
   } = $props();
 
   type Anchor = {
@@ -32,6 +29,7 @@
     right: number;
     top: number;
     bottom: number;
+    stroke: number;
   };
   let active = $state.raw<Anchor | null>(null);
   let cardWidth = $state(0);
@@ -93,34 +91,40 @@
     const kind = "box" in element ? "node" : "edge";
     if (active?.kind === kind && active.id === element.id) return;
     const { clientX, clientY } = event;
+    const stroke = HAIRLINE * screenZoom(event);
     timer = setTimeout(() => {
       if (!group.isConnected || disabled) return;
       const bounds = container.getBoundingClientRect();
-      const rect = group.getBoundingClientRect();
-      // A long route can span the whole screen. Anchor near the pointer.
-      const beside = kind === "node" && rect.width < bounds.width * 0.6;
+      // Anchor to the visible box (excluding resize handles) or label.
+      // For a route or an oversized box, stay near the pointer.
+      const rect = group
+        .querySelector(
+          kind === "node" ? ".diagram-node-box" : ".diagram-connection-label",
+        )
+        ?.getBoundingClientRect();
+      const beside =
+        rect &&
+        rect.width < bounds.width * 0.6 &&
+        (kind === "node" ||
+          (clientX >= rect.left &&
+            clientX <= rect.right &&
+            clientY >= rect.top &&
+            clientY <= rect.bottom));
       active = {
         kind,
+        stroke,
         id: element.id,
         left: (beside ? rect.left : clientX) - bounds.left,
         right: (beside ? rect.right : clientX) - bounds.left,
-        top: (beside ? rect.top : clientY) - bounds.top,
-        bottom: (beside ? rect.bottom : clientY) - bounds.top,
+        top: (beside ? Math.max(bounds.top, rect.top) : clientY) - bounds.top,
+        bottom:
+          (beside ? Math.min(bounds.bottom, rect.bottom) : clientY) -
+          bounds.top,
       };
     }, HOVER_REST_MS);
   }
 
-  function location(row: Finding) {
-    const source = diagnosticLocation(row);
-    return (
-      source && {
-        label: source.label,
-        href: `${codeHref}${codeLocationQuery(source)}` as ResolvedPathname,
-      }
-    );
-  }
-
-  const gap = 12;
+  const gap = 18;
   const position = $derived.by(() => {
     if (!active) return { x: 0, y: 0 };
     const { left, right, top, bottom } = active;
@@ -136,10 +140,37 @@
         y = height - bottom >= top ? bottom + gap : top - cardHeight - gap;
       }
     }
-    return {
-      x: Math.max(0, Math.min(maxX, x)),
-      y: Math.max(0, Math.min(maxY, y)),
-    };
+    x = Math.max(0, Math.min(maxX, x));
+    y = Math.max(0, Math.min(maxY, y));
+
+    // Join the card to the target like a comment thread. In a cramped
+    // canvas the card can overlap its target, leaving no gap to bridge.
+    const { stroke } = active;
+    if (x >= right || x + cardWidth <= left) {
+      return {
+        x,
+        y,
+        joint: {
+          x: x >= right ? right : x + cardWidth,
+          y: (top + bottom - stroke) / 2,
+          width: gap,
+          height: stroke,
+        },
+      };
+    }
+    if (y >= bottom || y + cardHeight <= top) {
+      return {
+        x,
+        y,
+        joint: {
+          x: (left + right - stroke) / 2,
+          y: y >= bottom ? bottom : y + cardHeight,
+          width: stroke,
+          height: y >= bottom ? y - bottom : top - y - cardHeight,
+        },
+      };
+    }
+    return { x, y };
   });
 </script>
 
@@ -151,13 +182,22 @@
 />
 
 {#if item && rows}
+  {#if position.joint}
+    <div
+      class="pointer-events-none absolute z-20 bg-line-strong"
+      style:left="{position.joint.x}px"
+      style:top="{position.joint.y}px"
+      style:width="{position.joint.width}px"
+      style:height="{position.joint.height}px"
+    ></div>
+  {/if}
   <section
     bind:this={card}
     bind:offsetWidth={cardWidth}
     bind:offsetHeight={cardHeight}
     aria-label="Diagnostics"
     data-testid="diagram-diagnostics"
-    class="absolute z-20 w-[440px] max-w-full max-h-[min(100%,22rem)] overflow-auto border border-line bg-chrome pb-1 text-on-chrome shadow-lg"
+    class="popup absolute z-20 max-w-full max-h-[min(100%,22rem)] select-text"
     style:left="{position.x}px"
     style:top="{position.y}px"
     onmouseenter={stay}
@@ -165,14 +205,22 @@
     onfocusin={stay}
     onfocusout={leave}
   >
-    <PanelHeader title="Diagnostics" inset="pane" bordered={false}>
-      {#snippet meta()}<span class="truncate font-mono text-xs text-muted">
-          {item.label}
-        </span>{/snippet}
-    </PanelHeader>
-    <ul class="text-sm">
+    <header class="popup-header">
+      <Icon icon={builtin("triangle-exclamation-point")} class="size-4" />
+      <span class="min-w-0 flex-1 truncate">{item.label}</span>
+      <button
+        type="button"
+        class="btn btn-ghost btn-square btn-xs"
+        aria-label="Close diagnostics"
+        title="Close diagnostics"
+        onclick={dismiss}
+      >
+        <Icon icon={builtin("x")} class="size-4" />
+      </button>
+    </header>
+    <ul class="overflow-auto overscroll-contain py-1">
       {#each rows as diagnostic, i (i)}
-        <DiagnosticRow {diagnostic} location={location(diagnostic)} wrap />
+        <DiagnosticRow {diagnostic} wrap />
       {/each}
     </ul>
   </section>
