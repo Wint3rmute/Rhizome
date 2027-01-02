@@ -73,6 +73,8 @@
 {/if}
 <g
   data-testid="diagram-connection-label"
+  role="group"
+  aria-label={edge.label}
   class={[edge.selected && "diagram-label--highlighted"]}
   onmouseenter={onLabelHover
     ? (event) => onLabelHover?.(drawn, event)
