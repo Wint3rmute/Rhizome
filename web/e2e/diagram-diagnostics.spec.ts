@@ -48,6 +48,8 @@ test("a component and its connection both explain a port warning", async ({
   ).toBeVisible();
   await node("left").hover();
   await expect(card).toContainText("W014");
+  await expect(card.locator(".popup-header")).toHaveText("left");
+  await expect(card.getByTestId("diagnostic-location")).toHaveCount(0);
   await expect(card).not.toContainText("W010");
   await page.keyboard.press("Escape");
   await expect(card).toBeHidden();
@@ -63,11 +65,11 @@ test("a component and its connection both explain a port warning", async ({
   await expect(card).toContainText("W014");
   await expect(card).not.toContainText("W010");
   await expect(card).not.toContainText("W003");
-  const link = card.getByRole("link", { name: "main.hcl:3" }).first();
+  await expect(card.locator(".popup-header")).toHaveText("wire");
+  await expect(card.getByTestId("diagnostic-location")).toHaveCount(0);
+  const link = card.getByRole("link", { name: "W014" }).first();
   await link.hover();
-  await expect(link).toBeVisible();
-  await link.click();
-  await expect(
-    page.locator(".monaco-editor .active-line-number").first(),
-  ).toHaveText("3");
+  await expect(link).toHaveAttribute("href", /\/SPEC\/diagnostics\/W014\.md$/);
+  await card.getByRole("button", { name: "Close diagnostics" }).click();
+  await expect(card).toBeHidden();
 });

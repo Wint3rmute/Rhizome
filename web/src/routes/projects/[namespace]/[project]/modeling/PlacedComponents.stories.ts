@@ -165,6 +165,23 @@ async function open(canvasElement: HTMLElement) {
   };
 }
 
+export const HoverDiagnostics: Story = {
+  args: { projectId: nested.id, requestedView: "app.hcl" },
+  loaders: [() => nested.seed()],
+  play: async ({ canvasElement }) => {
+    const { user, page } = await open(canvasElement);
+    await user.hover(placedNode(canvasElement, "sibling"));
+    const popup = await page.findByTestId("diagram-diagnostics");
+    await expect(popup.querySelector(".popup-header")).toHaveTextContent(
+      "sibling",
+    );
+    await expect(
+      within(popup).getByRole("link", { name: "W004" }),
+    ).toBeVisible();
+    await expect(within(popup).queryByTestId("diagnostic-location")).toBeNull();
+  },
+};
+
 /** A parent placed after its parts goes around all of them, also those
  * further down. */
 export const ParentSurrounds: Story = {

@@ -1,9 +1,6 @@
 import type { ComponentJS, ConnectionJS, DiagnosticJS, PortJS } from "rhizome";
 
-export type Finding = Pick<
-  DiagnosticJS,
-  "target" | "code" | "message" | "file" | "line"
->;
+type Finding = Pick<DiagnosticJS, "target" | "code" | "message">;
 
 function append<K, V>(map: Map<K, V[]>, key: K, value: V) {
   const values = map.get(key);

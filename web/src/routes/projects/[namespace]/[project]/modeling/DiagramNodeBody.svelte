@@ -120,6 +120,7 @@
     />
   {/if}
   <Outline
+    class="diagram-node-box"
     testid="diagram-node-box"
     box={{ x: 0, y: 0, width, height }}
     stroke={outlineStroke}

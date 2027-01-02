@@ -5402,10 +5402,6 @@
           !!contextMenu}
         width={canvas_width}
         height={canvas_height}
-        codeHref={resolve(
-          "/projects/[namespace]/[project]/code",
-          projectParams(projectId),
-        )}
       />
       {#if contextMenu}
         <ContextMenu

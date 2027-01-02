@@ -342,8 +342,8 @@ body {
   color: var(--muted);
 }
 
-/* The popups that open over a diagram (a component's documentation, a
-   comment thread): one shell so they read as the same kind of thing. A
+/* The popups that open over a diagram (documentation, diagnostics,
+   comment threads): one shell so they read as the same kind of thing. A
    mono header naming what it is about, then the body on the surface. */
 .popup {
   display: flex;
