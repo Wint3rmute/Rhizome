@@ -6,8 +6,11 @@ import {
   useCurrentFrame,
   interpolate,
   Easing,
+  useDelayRender,
 } from "remotion";
 import { Video } from "@remotion/media";
+import "@fontsource-variable/inter/wght.css";
+import { useEffect, useState } from "react";
 
 // The social-preview video, staged in Remotion (2560x1280, 30fps). The old
 // headless-Chromium pipeline (social-reveal.mjs) is retired.
@@ -205,59 +208,55 @@ const useTextIn = () => {
   return { opacity, rise };
 };
 
-// Bold line under the lockup. Its font size is tuned so the text spans the
-// same width as the lockup above it (x 144 to 943 in the 2560px frame).
-const CAPTION_FONT_SIZE = 78;
-const Caption: React.FC<Pick<SocialRevealProps, "foreground">> = ({
-  foreground = "dark",
-}) => {
-  const { opacity, rise } = useTextIn();
-  return (
-    <div
-      style={{
-        position: "absolute",
-        left: 141,
-        top: 563,
-        whiteSpace: "nowrap",
-        fontFamily: "Inter, system-ui, sans-serif",
-        fontSize: CAPTION_FONT_SIZE,
-        lineHeight: 1.25,
-        fontWeight: 700,
-        letterSpacing: "-0.4px",
-        color: FOREGROUND_COLORS[foreground].caption,
-        opacity,
-        translate: rise,
-      }}
-    >
-      Architecture Modeler
-    </div>
-  );
+// The two lines under the lockup span exactly its width: each font size makes
+// the text about as wide as the lockup, and textLength spreads the last few
+// pixels over the letter spacing. `x` and `textLength` allow for the blank
+// side bearings of the outer glyphs. Inter is bundled so that the result doesn't
+// depend on the fonts of the machine that renders it.
+const FONT_FAMILY = "Inter Variable";
+
+const useFont = () => {
+  const { delayRender, continueRender, cancelRender } = useDelayRender();
+  const [handle] = useState(() => delayRender("Loading Inter"));
+  useEffect(() => {
+    Promise.all(
+      [400, 700].map((weight) =>
+        document.fonts.load(`${weight} 40px "${FONT_FAMILY}"`),
+      ),
+    )
+      .then(() => continueRender(handle))
+      .catch(cancelRender);
+  }, [handle, continueRender, cancelRender]);
 };
 
-// Small motto under the caption, sized to end where the lockup and caption do.
-const Motto: React.FC<Pick<SocialRevealProps, "foreground">> = ({
-  foreground = "dark",
-}) => {
+const FittedLine: React.FC<{
+  x: number;
+  textLength: number;
+  baseline: number;
+  fontSize: number;
+  fontWeight: number;
+  color: string;
+  children: string;
+}> = ({ x, textLength, baseline, fontSize, fontWeight, color, children }) => {
   const { opacity, rise } = useTextIn();
   return (
-    <div
-      style={{
-        position: "absolute",
-        left: 141,
-        top: 680,
-        whiteSpace: "nowrap",
-        fontFamily: "Inter, system-ui, sans-serif",
-        fontSize: 40,
-        lineHeight: 1.25,
-        fontWeight: 400,
-        letterSpacing: "-0.4px",
-        color: FOREGROUND_COLORS[foreground].motto,
-        opacity,
-        translate: rise,
-      }}
+    <svg
+      width={W}
+      height={H}
+      style={{ position: "absolute", opacity, translate: rise }}
     >
-      One model. Every engineering perspective.
-    </div>
+      <text
+        x={x}
+        y={baseline}
+        textLength={textLength}
+        fontFamily={FONT_FAMILY}
+        fontSize={fontSize}
+        fontWeight={fontWeight}
+        fill={color}
+      >
+        {children}
+      </text>
+    </svg>
   );
 };
 
@@ -270,6 +269,7 @@ export const SocialRevealCard: React.FC<SocialRevealProps> = ({
   backgroundScrim,
   foreground = "dark",
 }) => {
+  useFont();
   return (
     <AbsoluteFill
       style={{ backgroundColor: foreground === "light" ? "#0d1117" : "#fff" }}
@@ -285,8 +285,26 @@ export const SocialRevealCard: React.FC<SocialRevealProps> = ({
       <IntroClip foreground={foreground} />
       <Shot src="drone-inventory.png" x={1200} y={96} start={BACK_START} />
       <Shot src="drone-main.png" x={1080} y={536} start={FRONT_START} />
-      <Caption foreground={foreground} />
-      <Motto foreground={foreground} />
+      <FittedLine
+        x={140.5}
+        textLength={805}
+        baseline={655}
+        fontSize={94}
+        fontWeight={700}
+        color={FOREGROUND_COLORS[foreground].caption}
+      >
+        Systems Modeler
+      </FittedLine>
+      <FittedLine
+        x={142}
+        textLength={805}
+        baseline={735}
+        fontSize={39.4}
+        fontWeight={400}
+        color={FOREGROUND_COLORS[foreground].motto}
+      >
+        One model. Every engineering perspective.
+      </FittedLine>
     </AbsoluteFill>
   );
 };
