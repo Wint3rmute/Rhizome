@@ -18,6 +18,7 @@
   import { untrack } from "svelte";
   import {
     handleShortcut,
+    isDialogOpen,
     isTypingTarget,
   } from "../../../../../shortcuts/registry";
   import {
@@ -167,7 +168,7 @@
       "inventory",
       {
         typing: isTypingTarget(event.target),
-        dialogOpen: false,
+        dialogOpen: isDialogOpen(),
         // A refused write is handled by undo/redo themselves (lock lost).
         readonly: false,
         selection: { nodes: 0, notes: 0, primaryNode: false },
@@ -175,6 +176,16 @@
       {
         "inventory.undo": () => void undoRename(),
         "inventory.redo": () => void redoRename(),
+        "inventory.zoom-to-fill": () => {
+          if (activeTab === InventoryTab.Protocols || !selectedDefinition)
+            return;
+          previewViewer?.zoomToFill();
+        },
+        "inventory.toggle-grid": () => {
+          if (activeTab === InventoryTab.Protocols || !selectedDefinition)
+            return;
+          previewGridVisible = !previewGridVisible;
+        },
       },
     );
   }
@@ -1380,6 +1391,8 @@
             <DiagramToolbar
               bind:gridVisible={previewGridVisible}
               bind:badgesVisible={badgesVisible.value}
+              gridShortcut="inventory.toggle-grid"
+              zoomToFillShortcut="inventory.zoom-to-fill"
               onzoomtofill={() => previewViewer?.zoomToFill()}
             />
           {:else}

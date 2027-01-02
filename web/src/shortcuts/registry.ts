@@ -330,6 +330,18 @@ export const SHORTCUTS = [
     mutates: true,
     inDialog: true,
   },
+  {
+    id: "inventory.zoom-to-fill",
+    scope: "inventory",
+    chords: [k("f")],
+    label: "Zoom to fill",
+  },
+  {
+    id: "inventory.toggle-grid",
+    scope: "inventory",
+    chords: [k("g")],
+    label: "Toggle grid",
+  },
 
   {
     id: "connections.undo",
